@@ -1,0 +1,106 @@
+{
+  "$defs": {
+    "DesiredResource": {
+      "additionalProperties": false,
+      "properties": {
+        "adopted": {
+          "default": false,
+          "title": "Adopted",
+          "type": "boolean"
+        },
+        "ensure": {
+          "default": "present",
+          "enum": [
+            "present",
+            "absent"
+          ],
+          "title": "Ensure",
+          "type": "string"
+        },
+        "key": {
+          "pattern": "^[a-z][a-z0-9._/-]{0,119}$",
+          "title": "Key",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "forwardingProfile",
+            "forwardingPolicy",
+            "forwardingRule",
+            "application",
+            "servicePrincipal",
+            "appRoleAssignment",
+            "securityProfile",
+            "webContentFilteringV1",
+            "webFilteringV2",
+            "privateAppSegment",
+            "privateDns",
+            "connector",
+            "connectorGroup",
+            "remoteNetwork",
+            "deviceLink",
+            "tlsInspectionPolicy",
+            "threatIntelligencePolicy",
+            "cloudFirewallPolicy",
+            "conditionalAccessPolicy",
+            "settings"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "management": {
+          "default": "manual",
+          "enum": [
+            "microsoft",
+            "manual",
+            "repo"
+          ],
+          "title": "Management",
+          "type": "string"
+        },
+        "spec": {
+          "additionalProperties": {
+            "$ref": "#/$defs/JsonValue"
+          },
+          "title": "Spec",
+          "type": "object"
+        }
+      },
+      "required": [
+        "key",
+        "kind",
+        "spec"
+      ],
+      "title": "DesiredResource",
+      "type": "object"
+    },
+    "JsonValue": {}
+  },
+  "additionalProperties": false,
+  "properties": {
+    "resources": {
+      "items": {
+        "$ref": "#/$defs/DesiredResource"
+      },
+      "title": "Resources",
+      "type": "array"
+    },
+    "schema_version": {
+      "const": 1,
+      "default": 1,
+      "title": "Schema Version",
+      "type": "integer"
+    },
+    "tenant": {
+      "pattern": "^[a-z][a-z0-9-]{0,49}$",
+      "title": "Tenant",
+      "type": "string"
+    }
+  },
+  "required": [
+    "tenant",
+    "resources"
+  ],
+  "title": "DesiredState",
+  "type": "object"
+}

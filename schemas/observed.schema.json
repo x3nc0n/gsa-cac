@@ -1,0 +1,214 @@
+{
+  "$defs": {
+    "Coverage": {
+      "additionalProperties": false,
+      "properties": {
+        "objects": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Objects",
+          "type": "integer"
+        },
+        "operation": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Operation"
+        },
+        "pages": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Pages",
+          "type": "integer"
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reason"
+        },
+        "scope": {
+          "title": "Scope",
+          "type": "string"
+        },
+        "status": {
+          "$ref": "#/$defs/CoverageStatus"
+        }
+      },
+      "required": [
+        "scope",
+        "status"
+      ],
+      "title": "Coverage",
+      "type": "object"
+    },
+    "CoverageStatus": {
+      "enum": [
+        "complete",
+        "not_configured",
+        "not_licensed",
+        "permission_denied",
+        "not_exposed",
+        "unsupported_auth",
+        "partial",
+        "failed",
+        "unknown"
+      ],
+      "title": "CoverageStatus",
+      "type": "string"
+    },
+    "JsonValue": {},
+    "ObservedResource": {
+      "additionalProperties": false,
+      "properties": {
+        "extensions": {
+          "additionalProperties": {
+            "$ref": "#/$defs/JsonValue"
+          },
+          "title": "Extensions",
+          "type": "object"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "forwardingProfile",
+            "forwardingPolicy",
+            "forwardingRule",
+            "application",
+            "servicePrincipal",
+            "appRoleAssignment",
+            "securityProfile",
+            "webContentFilteringV1",
+            "webFilteringV2",
+            "privateAppSegment",
+            "privateDns",
+            "connector",
+            "connectorGroup",
+            "remoteNetwork",
+            "deviceLink",
+            "tlsInspectionPolicy",
+            "threatIntelligencePolicy",
+            "cloudFirewallPolicy",
+            "conditionalAccessPolicy",
+            "settings"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "management": {
+          "enum": [
+            "microsoft",
+            "manual",
+            "repo"
+          ],
+          "title": "Management",
+          "type": "string"
+        },
+        "metadata": {
+          "additionalProperties": {
+            "$ref": "#/$defs/JsonValue"
+          },
+          "title": "Metadata",
+          "type": "object"
+        },
+        "scope": {
+          "title": "Scope",
+          "type": "string"
+        },
+        "spec": {
+          "additionalProperties": {
+            "$ref": "#/$defs/JsonValue"
+          },
+          "title": "Spec",
+          "type": "object"
+        },
+        "unavailable_fields": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Unavailable Fields",
+          "type": "array"
+        }
+      },
+      "required": [
+        "kind",
+        "id",
+        "scope",
+        "management",
+        "spec"
+      ],
+      "title": "ObservedResource",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "catalog_revision": {
+      "title": "Catalog Revision",
+      "type": "string"
+    },
+    "collected_at": {
+      "format": "date-time",
+      "title": "Collected At",
+      "type": "string"
+    },
+    "coverage": {
+      "items": {
+        "$ref": "#/$defs/Coverage"
+      },
+      "title": "Coverage",
+      "type": "array"
+    },
+    "resources": {
+      "items": {
+        "$ref": "#/$defs/ObservedResource"
+      },
+      "title": "Resources",
+      "type": "array"
+    },
+    "schema_version": {
+      "const": 1,
+      "default": 1,
+      "title": "Schema Version",
+      "type": "integer"
+    },
+    "source": {
+      "enum": [
+        "fixture",
+        "graph"
+      ],
+      "title": "Source",
+      "type": "string"
+    },
+    "tenant": {
+      "pattern": "^[a-z][a-z0-9-]{0,49}$",
+      "title": "Tenant",
+      "type": "string"
+    }
+  },
+  "required": [
+    "tenant",
+    "collected_at",
+    "source",
+    "catalog_revision",
+    "resources",
+    "coverage"
+  ],
+  "title": "Observation",
+  "type": "object"
+}

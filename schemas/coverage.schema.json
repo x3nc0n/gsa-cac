@@ -1,0 +1,71 @@
+{
+  "$defs": {
+    "CoverageStatus": {
+      "enum": [
+        "complete",
+        "not_configured",
+        "not_licensed",
+        "permission_denied",
+        "not_exposed",
+        "unsupported_auth",
+        "partial",
+        "failed",
+        "unknown"
+      ],
+      "title": "CoverageStatus",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "objects": {
+      "default": 0,
+      "minimum": 0,
+      "title": "Objects",
+      "type": "integer"
+    },
+    "operation": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Operation"
+    },
+    "pages": {
+      "default": 0,
+      "minimum": 0,
+      "title": "Pages",
+      "type": "integer"
+    },
+    "reason": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Reason"
+    },
+    "scope": {
+      "title": "Scope",
+      "type": "string"
+    },
+    "status": {
+      "$ref": "#/$defs/CoverageStatus"
+    }
+  },
+  "required": [
+    "scope",
+    "status"
+  ],
+  "title": "Coverage",
+  "type": "object"
+}

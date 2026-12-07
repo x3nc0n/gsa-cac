@@ -1,0 +1,7 @@
+schema_version: 1
+tenant: example
+resources:
+  forwarding/microsoft:
+    kind: forwardingProfile
+    id: profile-microsoft-synthetic
+    scope: forwardingProfiles

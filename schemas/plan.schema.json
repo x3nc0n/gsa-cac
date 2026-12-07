@@ -1,0 +1,110 @@
+{
+  "$defs": {
+    "Finding": {
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "enum": [
+            "manual_required",
+            "blocked",
+            "observe"
+          ],
+          "title": "Action",
+          "type": "string"
+        },
+        "fields": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Fields",
+          "type": "array"
+        },
+        "high_risk": {
+          "default": false,
+          "title": "High Risk",
+          "type": "boolean"
+        },
+        "key": {
+          "pattern": "^[a-z][a-z0-9._/-]{0,119}$",
+          "title": "Key",
+          "type": "string"
+        },
+        "reason": {
+          "title": "Reason",
+          "type": "string"
+        }
+      },
+      "required": [
+        "key",
+        "action",
+        "reason"
+      ],
+      "title": "Finding",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "catalog_revision": {
+      "title": "Catalog Revision",
+      "type": "string"
+    },
+    "desired_digest": {
+      "title": "Desired Digest",
+      "type": "string"
+    },
+    "executable_operations": {
+      "const": 0,
+      "default": 0,
+      "title": "Executable Operations",
+      "type": "integer"
+    },
+    "findings": {
+      "items": {
+        "$ref": "#/$defs/Finding"
+      },
+      "title": "Findings",
+      "type": "array"
+    },
+    "generated_at": {
+      "format": "date-time",
+      "title": "Generated At",
+      "type": "string"
+    },
+    "observed_digest": {
+      "title": "Observed Digest",
+      "type": "string"
+    },
+    "result": {
+      "enum": [
+        "no_drift",
+        "changes_required",
+        "incomplete"
+      ],
+      "title": "Result",
+      "type": "string"
+    },
+    "schema_version": {
+      "const": 1,
+      "default": 1,
+      "title": "Schema Version",
+      "type": "integer"
+    },
+    "tenant": {
+      "pattern": "^[a-z][a-z0-9-]{0,49}$",
+      "title": "Tenant",
+      "type": "string"
+    }
+  },
+  "required": [
+    "tenant",
+    "generated_at",
+    "desired_digest",
+    "observed_digest",
+    "catalog_revision",
+    "result",
+    "findings"
+  ],
+  "title": "Plan",
+  "type": "object"
+}

@@ -1,0 +1,67 @@
+[
+  {
+    "name": "v2-block-overrides-higher-v1-allow",
+    "profiles": [
+      {"priority": 100, "model": "v1", "rules": [{"priority": 100, "action": "allow", "matches": true}]},
+      {"priority": 200, "model": "v2", "default": "allow", "rules": [{"priority": 100, "action": "block", "matches": true}]}
+    ],
+    "expected": "block"
+  },
+  {
+    "name": "v2-allow-is-still-blocked-by-v1",
+    "profiles": [
+      {"priority": 100, "model": "v2", "default": "allow", "rules": [{"priority": 100, "action": "allow", "matches": true}]},
+      {"priority": 200, "model": "v1", "rules": [{"priority": 100, "action": "block", "matches": true}]}
+    ],
+    "expected": "block"
+  },
+  {
+    "name": "terminal-v2-allow-shadows-lower-block",
+    "profiles": [
+      {"priority": 100, "model": "v2", "default": "allow", "rules": []},
+      {"priority": 200, "model": "v2", "default": "block", "rules": []}
+    ],
+    "expected": "allow"
+  },
+  {
+    "name": "terminal-v2-block-shadows-lower-allow",
+    "profiles": [
+      {"priority": 100, "model": "v2", "default": "block", "rules": []},
+      {"priority": 200, "model": "v2", "default": "allow", "rules": []}
+    ],
+    "expected": "block"
+  },
+  {
+    "name": "continue-reaches-next-v2-profile",
+    "profiles": [
+      {"priority": 100, "model": "v2", "default": "continue", "rules": [{"priority": 100, "action": "allow", "matches": false}]},
+      {"priority": 150, "model": "v1", "rules": []},
+      {"priority": 200, "model": "v2", "default": "block", "rules": []}
+    ],
+    "expected": "block"
+  },
+  {
+    "name": "matching-rule-terminates-before-continue",
+    "profiles": [
+      {"priority": 100, "model": "v2", "default": "continue", "rules": [{"priority": 100, "action": "allow", "matches": true}]},
+      {"priority": 200, "model": "v2", "default": "block", "rules": []}
+    ],
+    "expected": "allow"
+  },
+  {
+    "name": "v1-lower-profile-block-before-migration",
+    "profiles": [
+      {"priority": 100, "model": "v1", "rules": [{"priority": 100, "action": "block", "matches": false}]},
+      {"priority": 200, "model": "v1", "rules": [{"priority": 100, "action": "block", "matches": true}]}
+    ],
+    "expected": "block"
+  },
+  {
+    "name": "v1-stacked-block-lost-after-naive-v2-migration",
+    "profiles": [
+      {"priority": 100, "model": "v2", "default": "allow", "rules": [{"priority": 100, "action": "block", "matches": false}]},
+      {"priority": 200, "model": "v2", "default": "allow", "rules": [{"priority": 100, "action": "block", "matches": true}]}
+    ],
+    "expected": "allow"
+  }
+]

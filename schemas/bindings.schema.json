@@ -1,0 +1,57 @@
+{
+  "$defs": {
+    "Binding": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "title": "Kind",
+          "type": "string"
+        },
+        "scope": {
+          "title": "Scope",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "id",
+        "scope"
+      ],
+      "title": "Binding",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "resources": {
+      "patternProperties": {
+        "^[a-z][a-z0-9._/-]{0,119}$": {
+          "$ref": "#/$defs/Binding"
+        }
+      },
+      "title": "Resources",
+      "type": "object"
+    },
+    "schema_version": {
+      "const": 1,
+      "default": 1,
+      "title": "Schema Version",
+      "type": "integer"
+    },
+    "tenant": {
+      "pattern": "^[a-z][a-z0-9-]{0,49}$",
+      "title": "Tenant",
+      "type": "string"
+    }
+  },
+  "required": [
+    "tenant",
+    "resources"
+  ],
+  "title": "Bindings",
+  "type": "object"
+}

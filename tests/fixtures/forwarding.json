@@ -1,0 +1,63 @@
+{
+  "/beta/networkAccess/forwardingProfiles": [
+    {
+      "value": [
+        {
+          "@odata.type": "#microsoft.graph.networkaccess.forwardingProfile",
+          "id": "profile-microsoft-synthetic",
+          "name": "Synthetic Microsoft profile",
+          "trafficForwardingType": "m365",
+          "state": "enabled",
+          "priority": 10,
+          "associations": [],
+          "policies": [],
+          "futureBetaSetting": {"enabled": true}
+        }
+      ]
+    },
+    {
+      "value": [
+        {
+          "id": "profile-entra-synthetic",
+          "trafficForwardingType": "entra",
+          "state": "enabled",
+          "priority": 1,
+          "associations": [],
+          "policies": []
+        },
+        {
+          "id": "profile-private-synthetic",
+          "trafficForwardingType": "private",
+          "state": "disabled",
+          "priority": 101,
+          "platforms": ["windows"],
+          "associations": [],
+          "policies": []
+        }
+      ]
+    }
+  ],
+  "/beta/networkAccess/forwardingPolicies": [
+    {
+      "value": [
+        {
+          "id": "policy-microsoft-synthetic",
+          "name": "Synthetic acquisition policy",
+          "trafficForwardingType": "m365"
+        }
+      ]
+    }
+  ],
+  "/beta/networkAccess/forwardingPolicies/policy-microsoft-synthetic/policyRules": [
+    {
+      "value": [
+        {
+          "id": "rule-synthetic",
+          "action": "forward",
+          "ruleType": "fqdn",
+          "destinations": [{"value": "mail.example.test"}]
+        }
+      ]
+    }
+  ]
+}

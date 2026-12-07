@@ -1,0 +1,609 @@
+revision: "2026-12-07.1"
+production_writes: false
+operations:
+  - id: forwarding-profiles.list
+    method: GET
+    path: /networkAccess/forwardingProfiles
+    version: beta
+    status: beta
+    application_permission: NetworkAccess.Read.All
+    delegated_permission: NetworkAccess.Read.All
+    inventory_enabled: true
+    sources:
+      - https://learn.microsoft.com/en-us/graph/api/networkaccess-networkaccessroot-list-forwardingprofiles?view=graph-rest-beta
+      - https://learn.microsoft.com/en-us/graph/api/resources/networkaccess-forwardingprofile?view=graph-rest-beta
+    note: Discover m365, internet, private and entra; returned properties are not a write contract.
+  - id: forwarding-policies.list
+    method: GET
+    path: /networkAccess/forwardingPolicies
+    version: beta
+    status: beta
+    application_permission: NetworkAccess.Read.All
+    delegated_permission: NetworkAccess.Read.All
+    inventory_enabled: true
+    sources:
+      - https://learn.microsoft.com/en-us/graph/api/networkaccess-networkaccessroot-list-forwardingpolicies?view=graph-rest-beta
+    note: Service-managed acquisition policy catalog; never prune destinations.
+  - id: forwarding-rules.list
+    method: GET
+    path: /networkAccess/forwardingPolicies/{policyId}/policyRules
+    version: beta
+    status: beta
+    application_permission: NetworkAccess.Read.All
+    delegated_permission: NetworkAccess.Read.All
+    inventory_enabled: true
+    sources:
+      - https://learn.microsoft.com/en-us/graph/api/networkaccess-policy-list-policyrules?view=graph-rest-beta
+    note: Enumerate every policy independently; incomplete children are not empty children.
+  - id: tenant-status.get
+    method: GET
+    path: /networkAccess/tenantStatus
+    version: beta
+    status: manual
+    application_permission: null
+    delegated_permission: NetworkAccessPolicy.Read.All
+    sources:
+      - https://learn.microsoft.com/en-us/graph/api/networkaccess-tenantstatus-get?view=graph-rest-beta
+    note: Application access explicitly not supported; obtain operator evidence.
+  - id: tenant.onboard
+    method: POST
+    path: /networkAccess/microsoft.graph.networkaccess.onboard
+    version: beta
+    status: unverified
+    application_permission: null
+    delegated_permission: null
+    sources:
+      - https://learn.microsoft.com/en-us/graph/api/networkaccess-networkaccessroot-onboard?view=graph-rest-beta
+    note: Permission tables list both authentication modes as not supported.
+  - id: forwarding-profiles.update
+    method: PATCH
+    path: /networkAccess/forwardingProfiles/{profileId}
+    version: beta
+    status: beta
+    application_permission: NetworkAccess.ReadWrite.All
+    delegated_permission: NetworkAccess.ReadWrite.All
+    sources:
+      - https://learn.microsoft.com/en-us/graph/api/networkaccess-forwardingprofile-update?view=graph-rest-beta
+    note: Test-tenant candidate only; assignments/platforms require property-level evidence.
+  - id: forwarding-rules.update
+    method: PATCH
+    path: /networkAccess/forwardingPolicies/{policyId}/policyRules/{ruleId}
+    version: beta
+    status: beta
+    application_permission: NetworkAccess.ReadWrite.All
+    delegated_permission: NetworkAccess.ReadWrite.All
+    sources:
+      - https://learn.microsoft.com/en-us/graph/api/networkaccess-policyrule-update?view=graph-rest-beta
+    note: Subtype/field support must be verified; no writer is implemented.
+  - id: forwarding-rules.bulk-update
+    method: POST
+    path: /networkAccess/forwardingPolicies/{policyId}/updatePolicyRules
+    version: beta
+    status: manual
+    application_permission: null
+    delegated_permission: NetworkAccessPolicy.ReadWrite.All
+    sources:
+      - https://learn.microsoft.com/en-us/graph/api/networkaccess-forwardingpolicy-updatepolicyrules?view=graph-rest-beta
+    note: Application access explicitly not supported; do not borrow PATCH permissions.
+  - id: custom-private-profiles.manage
+    method: MANUAL
+    path: null
+    version: none
+    status: unverified
+    application_permission: null
+    delegated_permission: null
+    sources:
+      - https://learn.microsoft.com/en-us/entra/global-secure-access/how-to-create-traffic-forwarding-profile
+    note: Product capability is not a verified REST create/platform/attachment write contract.
+  - id: forwarding-v2.migrate
+    method: MANUAL
+    path: null
+    version: none
+    status: manual
+    application_permission: null
+    delegated_permission: null
+    sources:
+      - https://learn.microsoft.com/en-us/entra/global-secure-access/how-to-manage-private-access-profile
+    note: Irreversible switch; never routine reconciliation.
+  - id: applications.list
+    method: GET
+    path: /applications
+    version: v1.0
+    status: stable
+    application_permission: Application.Read.All
+    delegated_permission: Application.Read.All
+    sources:
+      - https://learn.microsoft.com/en-us/graph/api/application-list?view=graph-rest-1.0
+    note: Adapter deferred; ordinary properties do not establish GSA publishing support.
+  - id: service-principals.list
+    method: GET
+    path: /servicePrincipals
+    version: v1.0
+    status: stable
+    application_permission: Application.Read.All
+    delegated_permission: Application.Read.All
+    sources:
+      - https://learn.microsoft.com/en-us/graph/api/serviceprincipal-list?view=graph-rest-1.0
+    note: Adapter deferred; correlate application client ID separately from object IDs.
+  - id: applications.instantiate
+    method: POST
+    path: /applicationTemplates/{templateId}/instantiate
+    version: v1.0
+    status: stable
+    application_permission: Application.ReadWrite.OwnedBy
+    delegated_permission: Application.ReadWrite.All
+    sources:
+      - https://learn.microsoft.com/en-us/graph/api/applicationtemplate-instantiate?view=graph-rest-1.0
+    note: Does not complete Private Access publishing configuration.
+  - id: private-publishing.manage
+    method: PATCH
+    path: /applications/{applicationId}
+    version: beta
+    status: unverified
+    application_permission: null
+    delegated_permission: null
+    sources:
+      - https://learn.microsoft.com/en-us/graph/tutorial-entra-private-access
+    note: Complete property-specific least-privileged write contract unestablished; includes DNS.
+  - id: private-segments.get
+    method: GET
+    path: /applications/{applicationId}/onPremisesPublishing/segmentsConfiguration/microsoft.graph.ipSegmentConfiguration/applicationSegments/{segmentId}
+    version: beta
+    status: beta
+    application_permission: Application.Read.All
+    delegated_permission: Application.Read.All
+    sources:
+      - https://learn.microsoft.com/en-us/graph/api/ipapplicationsegment-get?view=graph-rest-beta
+    note: Item GET does not prove complete collection enumeration.
+  - id: private-segments.create
+    method: POST
+    path: /applications/{applicationId}/onPremisesPublishing/segmentsConfiguration/microsoft.graph.ipSegmentConfiguration/applicationSegments
+    version: beta
+    status: beta
+    application_permission: Application.ReadWrite.All
+    delegated_permission: Application.ReadWrite.All
+    sources:
+      - https://learn.microsoft.com/en-us/graph/api/onpremisespublishingprofile-post-applicationsegments?view=graph-rest-beta
+    note: OwnedBy is also listed; ownership applicability requires independent verification.
+  - id: connectors.list
+    method: GET
+    path: /onPremisesPublishingProfiles/applicationProxy/connectors
+    version: beta
+    status: manual
+    application_permission: null
+    delegated_permission: Directory.ReadWrite.All
+    sources:
+      - https://learn.microsoft.com/en-us/graph/api/connector-list?view=graph-rest-beta
+    note: App-only explicitly unsupported; never grant a reader directory-write permission.
+  - id: connector-groups.list
+    method: GET
+    path: /onPremisesPublishingProfiles/applicationProxy/connectorGroups
+    version: beta
+    status: manual
+    application_permission: null
+    delegated_permission: Directory.ReadWrite.All
+    sources:
+      - https://learn.microsoft.com/en-us/graph/api/connectorgroup-list?view=graph-rest-beta
+    note: App-only explicitly unsupported; host lifecycle and group changes remain manual.
+  - id: app-assignments.list
+    method: GET
+    path: /servicePrincipals/{servicePrincipalId}/appRoleAssignedTo
+    version: v1.0
+    status: stable
+    application_permission: Application.Read.All
+    delegated_permission: Application.Read.All
+    sources:
+      - https://learn.microsoft.com/en-us/graph/api/serviceprincipal-list-approleassignedto?view=graph-rest-1.0
+    note: App entitlement is independent of forwarding assignment.
+  - id: app-assignments.create
+    method: POST
+    path: /servicePrincipals/{servicePrincipalId}/appRoleAssignedTo
+    version: v1.0
+    status: stable
+    application_permission: AppRoleAssignment.ReadWrite.All and Application.Read.All
+    delegated_permission: AppRoleAssignment.ReadWrite.All and Application.Read.All
+    sources:
+      - https://learn.microsoft.com/en-us/graph/api/serviceprincipal-post-approleassignedto?view=graph-rest-1.0
+    note: Broad tenant-wide permission; future allowlisted group entitlement candidate, not implemented.
+  - id: app-assignments.delete
+    method: DELETE
+    path: /servicePrincipals/{servicePrincipalId}/appRoleAssignedTo/{assignmentId}
+    version: v1.0
+    status: stable
+    application_permission: AppRoleAssignment.ReadWrite.All
+    delegated_permission: AppRoleAssignment.ReadWrite.All
+    sources:
+      - https://learn.microsoft.com/en-us/graph/api/serviceprincipal-delete-approleassignedto?view=graph-rest-1.0
+    note: Separate delete approval and inverse-operation review required.
+  - id: security-profiles.list
+    method: GET
+    path: /networkAccess/filteringProfiles
+    version: beta
+    status: beta
+    application_permission: NetworkAccess.Read.All
+    delegated_permission: NetworkAccess.Read.All
+    sources:
+      - https://learn.microsoft.com/en-us/graph/api/networkaccess-filteringprofile-list?view=graph-rest-beta
+    note: Adapter deferred; Baseline must not be identified by display name alone.
+  - id: v1-policies.list
+    method: GET
+    path: /networkAccess/filteringPolicies
+    version: beta
+    status: beta
+    application_permission: NetworkAccess.Read.All
+    delegated_permission: NetworkAccess.Read.All
+    sources:
+      - https://learn.microsoft.com/en-us/graph/api/networkaccess-networkaccessroot-list-filteringpolicies?view=graph-rest-beta
+    note: V1 inventory remains separate from V2.
+  - id: v1-policies.create
+    method: POST
+    path: /networkAccess/filteringPolicies
+    version: beta
+    status: beta
+    application_permission: NetworkAccess.ReadWrite.All
+    delegated_permission: NetworkAccess.ReadWrite.All
+    sources:
+      - https://learn.microsoft.com/en-us/graph/api/networkaccess-filteringpolicy-post-policyrules?view=graph-rest-beta
+    note: Creation is prohibited once any V2 policy exists; existing V1 edits are distinct.
+  - id: policy-links.attach
+    method: POST
+    path: /networkAccess/filteringProfiles/{profileId}/policies/{policyLinkId}/policy
+    version: beta
+    status: unverified
+    application_permission: null
+    delegated_permission: null
+    sources:
+      - https://learn.microsoft.com/en-us/graph/api/networkaccess-filteringpolicylink-post?view=graph-rest-beta
+      - https://learn.microsoft.com/en-us/graph/tutorial-entra-internet-access
+    note: Operation lists NS/NS; tutorial posts to the policies collection instead. Conflict unresolved.
+  - id: v2-policies.list
+    method: GET
+    path: /networkAccess/webFilteringPolicies
+    version: beta
+    status: beta
+    application_permission: NetworkAccess.Read.All
+    delegated_permission: NetworkAccess.Read.All
+    sources:
+      - https://learn.microsoft.com/en-us/graph/api/networkaccess-networkaccessroot-list-webfilteringpolicies?view=graph-rest-beta
+    note: Policy-object coverage does not establish rule or link coverage.
+  - id: v2-policies.create
+    method: POST
+    path: /networkAccess/webFilteringPolicies
+    version: beta
+    status: beta
+    application_permission: NetworkAccess.ReadWrite.All
+    delegated_permission: NetworkAccess.ReadWrite.All
+    sources:
+      - https://learn.microsoft.com/en-us/graph/api/networkaccess-networkaccessroot-post-webfilteringpolicies?view=graph-rest-beta
+    note: Documented app-only object creation, not end-to-end authoring; changes V1 authoring eligibility.
+  - id: v2-policies.update
+    method: PATCH
+    path: /networkAccess/webFilteringPolicies/{policyId}
+    version: beta
+    status: beta
+    application_permission: NetworkAccess.ReadWrite.All
+    delegated_permission: NetworkAccess.ReadWrite.All
+    sources:
+      - https://learn.microsoft.com/en-us/graph/api/networkaccess-webfilteringpolicy-update?view=graph-rest-beta
+    note: Only documented concrete action types could be future test-tenant candidates.
+  - id: v2-rules.list
+    method: GET
+    path: /networkAccess/filteringProfiles/{profileId}/policies/{policyLinkId}/policy/policyRules
+    version: beta
+    status: unverified
+    application_permission: null
+    delegated_permission: null
+    sources:
+      - https://learn.microsoft.com/en-us/graph/api/networkaccess-webfilteringpolicy-list-policyrules?view=graph-rest-beta
+    note: Both permission tables explicitly say not supported, despite example and SDK code.
+  - id: v2-rules.create
+    method: POST
+    path: /networkAccess/filteringProfiles/{profileId}/policies/{policyLinkId}/policy/policyRules
+    version: beta
+    status: unverified
+    application_permission: null
+    delegated_permission: null
+    sources:
+      - https://learn.microsoft.com/en-us/graph/api/networkaccess-webfilteringpolicy-post-policyrules?view=graph-rest-beta
+    note: Both application and delegated permissions explicitly not supported.
+  - id: v2-policy.attach
+    method: POST
+    path: /networkAccess/filteringProfiles/{profileId}/policies/{policyLinkId}/policy/$ref
+    version: beta
+    status: unverified
+    application_permission: null
+    delegated_permission: null
+    sources:
+      - https://learn.microsoft.com/en-us/graph/api/networkaccess-webfilteringpolicylink-post-policy?view=graph-rest-beta
+    note: Both application and delegated permissions explicitly not supported.
+  - id: v2-continue.manage
+    method: MANUAL
+    path: null
+    version: none
+    status: unverified
+    application_permission: null
+    delegated_permission: null
+    sources:
+      - https://learn.microsoft.com/en-us/entra/global-secure-access/concept-web-filtering
+      - https://learn.microsoft.com/en-us/graph/api/resources/networkaccess-webfilteringpolicysettings?view=graph-rest-beta
+    note: Preview product default action, not rule action; no concrete writable REST payload verified.
+  - id: web-filtering.migrate
+    method: MANUAL
+    path: null
+    version: none
+    status: manual
+    application_permission: null
+    delegated_permission: null
+    sources:
+      - https://learn.microsoft.com/en-us/entra/global-secure-access/how-to-migrate-web-content-filtering-policies
+    note: Semantic migration, including FQDN-to-URL conversion; never routine reconciliation.
+  - id: conditional-access.list
+    method: GET
+    path: /identity/conditionalAccess/policies
+    version: v1.0
+    status: stable
+    application_permission: Policy.Read.All
+    delegated_permission: Policy.Read.All
+    sources:
+      - https://learn.microsoft.com/en-us/graph/api/resources/conditionalaccesspolicy?view=graph-rest-1.0
+    note: Stable fields only; v1.0 reads must not erase beta session controls.
+  - id: conditional-access.update
+    method: PATCH
+    path: /identity/conditionalAccess/policies/{policyId}
+    version: v1.0
+    status: stable
+    application_permission: Policy.Read.All and Policy.ReadWrite.ConditionalAccess
+    delegated_permission: Policy.Read.All and Policy.ReadWrite.ConditionalAccess
+    sources:
+      - https://learn.microsoft.com/en-us/graph/api/conditionalaccesspolicy-update?view=graph-rest-1.0
+    note: Stable properties only; enforcement and targeting require separate approval.
+  - id: gsa-session-control.manage
+    method: MANUAL
+    path: null
+    version: beta
+    status: unverified
+    application_permission: null
+    delegated_permission: null
+    sources:
+      - https://learn.microsoft.com/en-us/graph/api/resources/globalsecureaccessfilteringprofilesessioncontrol?view=graph-rest-beta
+    note: Preserve profileId/isEnabled; a complex type alone does not establish a write operation.
+  - id: remote-networks.list
+    method: GET
+    path: /networkAccess/connectivity/remoteNetworks
+    version: beta
+    status: unverified
+    application_permission: null
+    delegated_permission: null
+    sources:
+      - https://learn.microsoft.com/en-us/graph/api/networkaccess-connectivity-list-remotenetworks?view=graph-rest-beta
+    note: Both permission modes list not supported; example responses include PSKs.
+  - id: remote-networks.create
+    method: POST
+    path: /networkAccess/connectivity/remoteNetworks
+    version: beta
+    status: unverified
+    application_permission: null
+    delegated_permission: null
+    sources:
+      - https://learn.microsoft.com/en-us/graph/api/networkaccess-connectivity-post-remotenetworks?view=graph-rest-beta
+    note: Complete supported permission path unestablished; no portal endpoint fallback.
+  - id: device-links.list
+    method: GET
+    path: /networkAccess/connectivity/remoteNetworks/{networkId}/deviceLinks
+    version: beta
+    status: unverified
+    application_permission: null
+    delegated_permission: null
+    sources:
+      - https://learn.microsoft.com/en-us/graph/api/networkaccess-remotenetwork-list-devicelinks?view=graph-rest-beta
+    note: Application access explicitly not supported; other permission details unestablished.
+  - id: device-links.create
+    method: POST
+    path: /networkAccess/connectivity/remoteNetworks/{networkId}/deviceLinks
+    version: beta
+    status: unverified
+    application_permission: null
+    delegated_permission: null
+    sources:
+      - https://learn.microsoft.com/en-us/graph/api/networkaccess-remotenetwork-post-devicelinks?view=graph-rest-beta
+    note: Both permission modes list not supported; PSKs must never enter exports.
+  - id: tls-policies.list
+    method: GET
+    path: /networkAccess/tlsInspectionPolicies
+    version: beta
+    status: beta
+    application_permission: NetworkAccess.Read.All
+    delegated_permission: NetworkAccess.Read.All
+    sources:
+      - https://learn.microsoft.com/en-us/graph/api/networkaccess-networkaccessroot-list-tlsinspectionpolicies?view=graph-rest-beta
+    note: Policy objects only; rule/link/certificate coverage remains independent.
+  - id: tls-policies.create
+    method: POST
+    path: /networkAccess/tlsInspectionPolicies
+    version: beta
+    status: beta
+    application_permission: NetworkAccess.ReadWrite.All
+    delegated_permission: NetworkAccess.ReadWrite.All
+    sources:
+      - https://learn.microsoft.com/en-us/graph/api/networkaccess-networkaccessroot-post-tlsinspectionpolicies?view=graph-rest-beta
+    note: Object creation is not certificate distribution or complete enforcement.
+  - id: threat-policies.list
+    method: GET
+    path: /networkAccess/threatIntelligencePolicies
+    version: beta
+    status: beta
+    application_permission: NetworkAccess.Read.All
+    delegated_permission: NetworkAccess.Read.All
+    sources:
+      - https://learn.microsoft.com/en-us/graph/api/networkaccess-networkaccessroot-list-threatintelligencepolicies?view=graph-rest-beta
+    note: Policy objects only; linked rules may remain unreadable.
+  - id: threat-policies.create
+    method: POST
+    path: /networkAccess/threatIntelligencePolicies
+    version: beta
+    status: beta
+    application_permission: NetworkAccess.ReadWrite.All
+    delegated_permission: NetworkAccess.ReadWrite.All
+    sources:
+      - https://learn.microsoft.com/en-us/graph/api/networkaccess-networkaccessroot-post-threatintelligencepolicies?view=graph-rest-beta
+    note: Object creation is not complete enforcement.
+  - id: threat-rules.create
+    method: POST
+    path: /networkAccess/filteringProfiles/{profileId}/policies/{policyLinkId}/policyRules
+    version: beta
+    status: unverified
+    application_permission: null
+    delegated_permission: null
+    sources:
+      - https://learn.microsoft.com/en-us/graph/api/networkaccess-threatintelligencepolicy-post-policyrules?view=graph-rest-beta
+    note: Both permission modes explicitly not supported; path differs from V2 web rules.
+  - id: firewall-policies.list
+    method: GET
+    path: /networkAccess/cloudFirewallPolicies
+    version: beta
+    status: beta
+    application_permission: NetworkAccess.Read.All
+    delegated_permission: NetworkAccess.Read.All
+    sources:
+      - https://learn.microsoft.com/en-us/graph/api/networkaccess-networkaccessroot-list-cloudfirewallpolicies?view=graph-rest-beta
+    note: Rules/links require separate evidence; remote-network enforcement uses Baseline.
+  - id: firewall-policies.create
+    method: POST
+    path: /networkAccess/cloudFirewallPolicies
+    version: beta
+    status: beta
+    application_permission: NetworkAccess.ReadWrite.All
+    delegated_permission: NetworkAccess.ReadWrite.All
+    sources:
+      - https://learn.microsoft.com/en-us/graph/api/networkaccess-networkaccessroot-post-cloudfirewallpolicies?view=graph-rest-beta
+    note: Does not establish rules or attachment support.
+  - id: signaling.get
+    method: GET
+    path: /networkAccess/settings/conditionalAccess
+    version: beta
+    status: beta
+    application_permission: NetworkAccess.Read.All
+    delegated_permission: NetworkAccess.Read.All
+    sources:
+      - https://learn.microsoft.com/en-us/graph/api/networkaccess-conditionalaccesssettings-get?view=graph-rest-beta
+    note: Signaling settings, not Conditional Access policy targeting.
+  - id: signaling.update
+    method: PATCH
+    path: /networkAccess/settings/conditionalAccess
+    version: beta
+    status: beta
+    application_permission: NetworkAccess.ReadWrite.All
+    delegated_permission: NetworkAccess.ReadWrite.All
+    sources:
+      - https://learn.microsoft.com/en-us/graph/api/networkaccess-conditionalaccesssettings-update?view=graph-rest-beta
+    note: Test-only candidate; production remains manual.
+  - id: packet-tagging.get
+    method: GET
+    path: /networkAccess/settings/crossTenantAccess
+    version: beta
+    status: beta
+    application_permission: NetworkAccess.Read.All
+    delegated_permission: NetworkAccess.Read.All
+    sources:
+      - https://learn.microsoft.com/en-us/graph/api/networkaccess-crosstenantaccesssettings-get?view=graph-rest-beta
+    note: Tagging signal is separate from the tenant-restrictions policy.
+  - id: packet-tagging.update
+    method: PATCH
+    path: /networkAccess/settings/crossTenantAccess
+    version: beta
+    status: beta
+    application_permission: NetworkAccess.ReadWrite.All
+    delegated_permission: NetworkAccess.ReadWrite.All
+    sources:
+      - https://learn.microsoft.com/en-us/graph/api/networkaccess-crosstenantaccesssettings-update?view=graph-rest-beta
+    note: Test-only candidate; production remains manual.
+  - id: forwarding-options.get
+    method: GET
+    path: /networkAccess/settings/forwardingOptions
+    version: beta
+    status: manual
+    application_permission: null
+    delegated_permission: null
+    sources:
+      - https://learn.microsoft.com/en-us/graph/api/networkaccess-forwardingoptions-get?view=graph-rest-beta
+    note: App-only explicitly unsupported; least delegated read permission not pinned here.
+  - id: forwarding-options.update
+    method: PATCH
+    path: /networkAccess/settings/forwardingOptions
+    version: beta
+    status: manual
+    application_permission: null
+    delegated_permission: NetworkAccessPolicy.ReadWrite.All
+    sources:
+      - https://learn.microsoft.com/en-us/graph/api/networkaccess-forwardingoptions-update?view=graph-rest-beta
+    note: App-only explicitly unsupported; includes skipDnsLookupState.
+  - id: tenant-restrictions.get
+    method: GET
+    path: /policies/crossTenantAccessPolicy/default
+    version: v1.0
+    status: stable
+    application_permission: Policy.Read.All
+    delegated_permission: Policy.Read.All
+    sources:
+      - https://learn.microsoft.com/en-us/graph/api/crosstenantaccesspolicyconfigurationdefault-get?view=graph-rest-1.0
+    note: Default is not effective policy without partner overrides.
+  - id: tenant-restrictions.update
+    method: PATCH
+    path: /policies/crossTenantAccessPolicy/default
+    version: v1.0
+    status: stable
+    application_permission: Policy.ReadWrite.CrossTenantAccess
+    delegated_permission: Policy.ReadWrite.CrossTenantAccess
+    sources:
+      - https://learn.microsoft.com/en-us/graph/api/crosstenantaccesspolicyconfigurationdefault-update?view=graph-rest-1.0
+    note: Stable but high-impact; not enabled for automation.
+  - id: traffic.list
+    method: GET
+    path: /networkAccess/logs/traffic
+    version: beta
+    status: beta
+    application_permission: NetworkAccess-Reports.Read.All
+    delegated_permission: NetworkAccess-Reports.Read.All
+    sources:
+      - https://learn.microsoft.com/en-us/graph/api/networkaccess-logs-list-traffic?view=graph-rest-beta
+    note: Deferred time-bounded telemetry, never desired configuration.
+  - id: connections.list
+    method: GET
+    path: /networkAccess/logs/connections
+    version: beta
+    status: beta
+    application_permission: NetworkAccess-Reports.Read.All
+    delegated_permission: NetworkAccess-Reports.Read.All
+    sources:
+      - https://learn.microsoft.com/en-us/graph/api/networkaccess-logs-list-connections?view=graph-rest-beta
+    note: Deferred telemetry; do not infer missing configuration from absent traffic.
+  - id: branch-health.list
+    method: GET
+    path: /networkAccess/logs/remoteNetworks
+    version: beta
+    status: beta
+    application_permission: NetworkAccess-Reports.Read.All
+    delegated_permission: NetworkAccess-Reports.Read.All
+    sources:
+      - https://learn.microsoft.com/en-us/graph/api/networkaccess-logs-list-remotenetworks?view=graph-rest-beta
+    note: Tunnel/BGP health, not desired topology.
+  - id: connection-summaries.get
+    method: GET
+    path: /networkAccess/reports/getConnectionSummaries(startDateTime='{start}',endDateTime='{end}')
+    version: beta
+    status: beta
+    application_permission: NetworkAccess.Read.All
+    delegated_permission: NetworkAccess.Read.All
+    sources:
+      - https://learn.microsoft.com/en-us/graph/api/networkaccess-reports-getconnectionsummaries?view=graph-rest-beta
+    note: Report permissions differ; never assume one reports permission covers all reports.
+  - id: user-report.get
+    method: GET
+    path: /networkAccess/reports/userReport(startDateTime={start},endDateTime={end})
+    version: beta
+    status: manual
+    application_permission: null
+    delegated_permission: NetworkAccessPolicy.Read.All
+    sources:
+      - https://learn.microsoft.com/en-us/graph/api/networkaccess-reports-userreport?view=graph-rest-beta
+    note: App-only explicitly unsupported.

@@ -1,0 +1,12 @@
+schema_version: 1
+tenant: example
+resources:
+  - key: forwarding/microsoft
+    kind: forwardingProfile
+    management: microsoft
+    spec:
+      trafficForwardingType: m365
+      state: enabled
+      priority: 10
+      policies: []
+      associations: []
