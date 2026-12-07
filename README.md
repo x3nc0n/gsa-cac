@@ -38,9 +38,9 @@ It does not contact Microsoft or GitHub.
 
 | Exit | Meaning |
 |---|---|
-| 0 | Offline validation passed, or the requested plan has complete coverage and no drift |
+| 0 | Offline validation passed; complete inventory/reports; or complete plan with no drift |
 | 1 | Invalid input, authentication, file, encryption, or command failure |
-| 2 | Incomplete inventory/plan, or an unadopted baseline awaiting review |
+| 2 | Incomplete inventory/plan/reports, or an unadopted baseline awaiting review |
 | 3 | Complete plan with changes requiring manual action |
 
 ## Encrypted observations and baseline
@@ -73,6 +73,57 @@ For explicit local plaintext review of a candidate, see the
 `examples/` and `tests/fixtures/` contain synthetic values only. Desired state and
 bindings are separate from observations. The planner compares only explicitly
 declared, bound fields and never interprets omitted resources as deletions.
+
+## Offline configuration review reports
+
+With `GSA_STATE_KEY` already injected, generate a descriptive manual review from an
+encrypted observation (no network, credentials acquisition, or tenant changes):
+
+```sh
+uv run gsa-state report --observed .gsa-state/observed.enc \
+  --output-directory .gsa-state/reports --allow-plaintext
+```
+
+The output directory must **not exist**, including as a symlink; its parent must
+already exist. The encrypted observation is authenticated, decoded and validated
+before the directory is created. The new directory has owner-only permissions
+(`0700`), with three owner-only files (`0600`):
+
+- `overview.md`: fixture versus Graph provenance, collection time, snapshot catalog
+  revision, resource counts, incompleteness, caveats and report links.
+- `forwarding.md`: every returned profile, policy and rule, full nested
+  configuration/metadata/extensions and unavailable fields; typed policy links,
+  exact rule-scope grouping, unresolved links and orphan rules.
+- `coverage.md`: every recorded scope/status/reason/operation/page/object count,
+  plus expected scopes missing coverage. Read failures, authorization problems,
+  adapter gaps, unknowns and empty scoped collections remain distinct.
+
+Names never resolve relationships. Scope/ID display order does not establish
+evaluation precedence; absent priority stays unknown. Omitted fields, `null`,
+empty lists and empty objects are distinct. All preserved fields are included in
+fenced JSON, rather than silently summarized away. These reports do not establish
+effective enforcement, security, compliance, or completeness of unsupported areas,
+and are neither an adoption nor a change plan. Complete means only complete
+recorded/expected read scopes, **not complete tenant coverage**.
+Rule-object counts are not domain counts: a rule may hold multiple FQDN patterns
+or IP subnets, repeated patterns may occur across rules, and wildcards do not
+count individual domains. An importer `manual` management label is not evidence
+that a person authored the rule or that it is custom.
+
+Exit **2** means all three files were written but coverage is incomplete, including
+absent expected coverage; **0** requires nonempty, complete coverage records and no
+missing expected scopes. Normal inventory currently includes adapter gaps, so
+reports from it normally exit 2. Exit **1** means failure, not successful reports;
+a filesystem failure during writing may leave partial files in the new directory.
+Stdout reports only a fixed result, never input values or output paths.
+
+**The Markdown files contain sensitive plaintext topology.** Keep them outside
+Git, synced folders, CI logs/artifacts and shared viewers. Review only with an
+approved local Markdown viewer. Restrictive permissions do not encrypt the files.
+Remove the reports and their directory promptly under your organization's
+retention/disposal policy, including editor copies, backups and trash; ordinary
+file deletion does not guarantee secure erasure on SSDs or backed-up storage.
+Use a fresh directory for each review; existing output is never overwritten.
 
 ## Live reads: deliberately gated
 

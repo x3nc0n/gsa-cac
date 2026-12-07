@@ -1,0 +1,249 @@
+"""Offline, descriptive review of an authenticated observation."""
+
+from __future__ import annotations
+
+import json
+import re
+from collections import Counter
+from pathlib import Path
+
+from pydantic import JsonValue
+
+from gsa_state.models import Coverage, Observation, ObservedResource
+from gsa_state.safety import SafetyError, reject_secrets
+from gsa_state.storage import write_new_private
+
+_CAVEATS = (
+    "Sensitive plaintext topology: keep local and dispose of under your data-handling policy.\n\n"
+    "Descriptive manual review only: not an effective-enforcement or compliance assessment, "
+    "security assessment, automatic adoption, or change plan. Unsupported features are unknown, "
+    "not absent. Empty returned collections do not establish tenant-wide absence.\n\n"
+    "Counts are resource/rule objects, not destination or domain counts. A rule can contain "
+    "multiple FQDN patterns or IP subnets; patterns can repeat across rules, and wildcards "
+    "are not individual domains. The importer management label `manual` is not proof of "
+    "user authorship or a custom rule.\n\n"
+)
+
+
+def _text(value: str) -> str:
+    # Entities are displayed as text, not reparsed as Markdown or HTML.
+    return "".join(char if char.isalnum() or char == " " else f"&#{ord(char)};" for char in value)
+
+
+def _json(value: JsonValue) -> str:
+    content = json.dumps(value, indent=2, sort_keys=True, ensure_ascii=True, allow_nan=False)
+    fence = "`" * max(3, 1 + max((len(run) for run in re.findall(r"`+", content)), default=0))
+    return f"{fence}json\n{content}\n{fence}\n\n"
+
+
+def _ordered(observed: Observation, kind: str) -> list[ObservedResource]:
+    return sorted(
+        (item for item in observed.resources if item.kind == kind),
+        key=lambda item: (item.scope, item.id),
+    )
+
+
+def _expected_scopes(observed: Observation) -> set[str]:
+    scopes = {"forwardingProfiles", "forwardingPolicies"}
+    for item in observed.resources:
+        scopes.add(item.scope)
+        if item.kind == "forwardingProfile":
+            scopes.update(
+                f"{item.scope}/{item.id}/{field}" for field in ("policies", "associations")
+            )
+        elif item.kind == "forwardingPolicy":
+            scopes.add(f"forwardingPolicies/{item.id}/policyRules")
+    return scopes
+
+
+def _coverage(record: Coverage | None) -> str:
+    if record is None:
+        return "UNKNOWN: no coverage record (not evidence of an empty collection)"
+    return (
+        f"{record.status.value}; pages={record.pages}; objects={record.objects}; "
+        f"reason={record.reason if record.reason is not None else 'not returned'}"
+    )
+
+
+def _details(item: ObservedResource, number: int) -> str:
+    return (
+        f"### Resource {number}: {_text(item.kind)} / {_text(item.id)}\n\n"
+        "Complete returned resource, including nested configuration, metadata, extensions, "
+        "scope and unavailable fields. Omitted keys mean not returned; `null`, `[]` and `{}` "
+        "are distinct returned values. No defaults have been filled in.\n\n"
+        + _json(item.model_dump(mode="json"))
+    )
+
+
+def render_reports(observed: Observation) -> tuple[dict[str, str], bool]:
+    """Validate before rendering, including callers bypassing inventory/storage."""
+    observed = Observation.model_validate_json(observed.model_dump_json())
+    reject_secrets(observed.model_dump(mode="json"))
+    records = {record.scope: record for record in observed.coverage}
+    missing = _expected_scopes(observed) - records.keys()
+    complete = bool(records) and not missing and all(record.complete for record in records.values())
+    counts = Counter(item.kind for item in observed.resources)
+    overview = (
+        "# Configuration review overview\n\n"
+        + _CAVEATS
+        + f"Tenant alias: {_text(observed.tenant)}\n\n"
+        + f"Source: {_text(observed.source)} "
+        + (
+            "(synthetic fixture; not live evidence)"
+            if observed.source == "fixture"
+            else "(Graph-collected snapshot; offline historical evidence, not a current live read)"
+        )
+        + f"\n\nCollected at: {_text(observed.collected_at.isoformat())}\n\n"
+        + f"Snapshot catalog revision: {_text(observed.catalog_revision)} "
+        + "(recorded provenance; not reinterpreted using the installed catalog).\n\n"
+        + f"Coverage: {'complete for recorded/expected scopes' if complete else 'INCOMPLETE'}; "
+        + f"{len(records)} recorded scopes; {len(missing)} expected scopes without a record; "
+        + f"{sum(not record.complete for record in records.values())} incomplete records.\n\n"
+        + f"Resources returned: {len(observed.resources)}.\n\n"
+        + _json(dict(sorted(counts.items())))
+        + "[Forwarding configuration and relationships](forwarding.md) | "
+        + "[Coverage, failures and adapter gaps](coverage.md)\n"
+    )
+    forwarding = (
+        "# Forwarding configuration\n\n"
+        + _CAVEATS
+        + "Display order is scope/ID order, never evaluation precedence. Priorities are shown "
+        "only when returned, in the configuration below. Missing priority is unknown. "
+        "Names are never used to resolve relationships.\n\n"
+    )
+    policies = _ordered(observed, "forwardingPolicy")
+    rules = _ordered(observed, "forwardingRule")
+    for kind, title in (
+        ("forwardingProfile", "Profiles"),
+        ("forwardingPolicy", "Policies"),
+        ("forwardingRule", "Rules"),
+    ):
+        items = _ordered(observed, kind)
+        forwarding += f"## {title} ({len(items)} returned)\n\n"
+        if not items:
+            forwarding += (
+                "No resources returned for this kind. Consult scoped coverage; "
+                "this alone does not establish an empty collection.\n\n"
+            )
+        for number, item in enumerate(items, 1):
+            forwarding += _details(item, number)
+            forwarding += (
+                f"Resource scope coverage: {_text(_coverage(records.get(item.scope)))}.\n\n"
+            )
+            if kind == "forwardingProfile":
+                for field in ("associations", "policies"):
+                    scope = f"{item.scope}/{item.id}/{field}"
+                    forwarding += f"{field} coverage: {_text(_coverage(records.get(scope)))}.\n\n"
+                links = item.spec.get("policies")
+                if isinstance(links, list):
+                    if not links:
+                        forwarding += "Policy links: explicitly returned empty list.\n\n"
+                    for index, link in enumerate(links, 1):
+                        target = link.get("policy") if isinstance(link, dict) else None
+                        identifier = target.get("id") if isinstance(target, dict) else None
+                        matches = [
+                            policy
+                            for policy in policies
+                            if policy.id == identifier and policy.scope == "forwardingPolicies"
+                        ]
+                        relationship = (
+                            "resolved by forwardingPolicy ID in forwardingPolicies scope"
+                            if len(matches) == 1
+                            else "UNRESOLVED: missing linked policy or ambiguous typed scope"
+                        )
+                        forwarding += f"Policy link {index}: {relationship}.\n\n"
+                else:
+                    forwarding += "Policy links: unknown; collection not returned as a list.\n\n"
+            elif kind == "forwardingPolicy":
+                if item.scope != "forwardingPolicies":
+                    forwarding += (
+                        "UNMATCHED/AMBIGUOUS policy scope; rule grouping not established.\n\n"
+                    )
+                    continue
+                scope = f"forwardingPolicies/{item.id}/policyRules"
+                matched = [rule for rule in rules if rule.scope == scope]
+                forwarding += (
+                    f"Rule scope: {_text(scope)}; {len(matched)} returned rules. "
+                    f"Coverage: {_text(_coverage(records.get(scope)))}.\n\n"
+                )
+                if not matched:
+                    record = records.get(scope)
+                    forwarding += (
+                        "Explicitly empty scoped result.\n\n"
+                        if record is not None
+                        and record.complete
+                        and record.pages > 0
+                        and record.objects == 0
+                        else "No rules returned; empty collection is NOT established.\n\n"
+                    )
+                else:
+                    forwarding += "Scoped rule IDs:\n\n" + _json([rule.id for rule in matched])
+            else:
+                matches = [
+                    policy
+                    for policy in policies
+                    if item.scope == f"forwardingPolicies/{policy.id}/policyRules"
+                    and policy.scope == "forwardingPolicies"
+                ]
+                forwarding += (
+                    "Policy grouping: "
+                    + (
+                        f"resolved by typed ID/scope to {_text(matches[0].id)}"
+                        if len(matches) == 1
+                        else "UNMATCHED/AMBIGUOUS rule scope; no unique typed policy"
+                    )
+                    + ".\n\n"
+                )
+    others = sorted(
+        (
+            item
+            for item in observed.resources
+            if item.kind
+            not in {
+                "forwardingProfile",
+                "forwardingPolicy",
+                "forwardingRule",
+            }
+        ),
+        key=lambda item: (item.kind, item.scope, item.id),
+    )
+    forwarding += f"## Other returned resources ({len(others)})\n\n"
+    for number, item in enumerate(others, 1):
+        forwarding += _details(item, number)
+
+    coverage = (
+        "# Collection coverage\n\n"
+        + _CAVEATS
+        + "Complete/not_configured describe only the specified read scope. Failed, partial, "
+        "permission_denied and unsupported_auth are not empty results. Reasons such as "
+        "adapter_not_implemented and no_verified_adapter_contract describe adapter gaps, "
+        "not configuration absence. Unknown or absent records establish no completeness. "
+        "Relationship record object/page counts may be zero even for returned links; "
+        "they are collector counters, not a replacement for the preserved configuration.\n\n"
+        + f"Overall: {'complete for recorded/expected scopes' if complete else 'INCOMPLETE'}.\n\n"
+        + "## Recorded scopes\n\n"
+    )
+    for record in sorted(observed.coverage, key=lambda record: record.scope):
+        coverage += _json(record.model_dump(mode="json"))
+        if record.complete and record.objects == 0:
+            coverage += (
+                "Zero objects recorded for this scope; relationship counters do not "
+                "establish empty relationships. See forwarding configuration.\n\n"
+            )
+    missing_scopes: list[JsonValue] = [scope for scope in sorted(missing)]
+    coverage += "## Expected scopes without coverage (unknown)\n\n" + _json(missing_scopes)
+    coverage += (
+        "Additional unsupported feature scopes may not be enumerated in this snapshot. "
+        "Even complete recorded/expected scopes are not complete tenant coverage.\n"
+    )
+    return {"overview.md": overview, "forwarding.md": forwarding, "coverage.md": coverage}, complete
+
+
+def write_reports(observed: Observation, directory: Path, *, allow_plaintext: bool = False) -> bool:
+    if not allow_plaintext:
+        raise SafetyError("report requires --allow-plaintext")
+    reports, complete = render_reports(observed)
+    directory.mkdir(mode=0o700, exist_ok=False)
+    for name, content in reports.items():
+        write_new_private(directory / name, content)
+    return complete

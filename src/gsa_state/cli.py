@@ -27,6 +27,7 @@ from gsa_state.models import (
 )
 from gsa_state.onboarding import export_review, initialize
 from gsa_state.planner import plan, validate_desired
+from gsa_state.reports import write_reports
 from gsa_state.safety import SafetyError, canonical, read_document
 from gsa_state.storage import read_encrypted, write_encrypted
 
@@ -72,6 +73,14 @@ def _run(args: argparse.Namespace) -> int:
         export_review(args.candidate, args.output)
         _print({"result": "plaintext_review_file_created"})
         return 0
+    if args.command == "report":
+        complete = write_reports(
+            _observation(args.observed),
+            args.output_directory,
+            allow_plaintext=args.allow_plaintext,
+        )
+        _print({"result": "reports_complete" if complete else "reports_incomplete"})
+        return 0 if complete else 2
     catalog = load_catalog()
     if args.command == "catalog":
         _print(catalog.model_dump(mode="json"))
@@ -161,6 +170,17 @@ def main(argv: list[str] | None = None) -> int:
     schemas = commands.add_parser("schemas", help="generate or check JSON Schemas")
     schemas.add_argument("--directory", type=Path, default=Path("schemas"))
     schemas.add_argument("--check", action="store_true")
+    report = commands.add_parser("report", help="write sensitive offline Markdown review reports")
+    report.add_argument("--observed", type=Path, required=True)
+    report.add_argument(
+        "--output-directory", type=Path, required=True, help="new restricted directory"
+    )
+    report.add_argument(
+        "--allow-plaintext",
+        action="store_true",
+        required=True,
+        help="acknowledge the reports contain sensitive tenant topology",
+    )
     importer = commands.add_parser("inventory", help="collect a review-only observed snapshot")
     source = importer.add_mutually_exclusive_group(required=True)
     source.add_argument("--fixture", type=Path)

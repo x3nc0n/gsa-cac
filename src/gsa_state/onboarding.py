@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import json
-import os
 from pathlib import Path
 
 import yaml
@@ -9,13 +8,7 @@ import yaml
 from gsa_state.models import Bindings, Coverage, DesiredState
 from gsa_state.planner import validate_desired
 from gsa_state.safety import SafetyError, canonical
-from gsa_state.storage import read_encrypted
-
-
-def _write_new(path: Path, content: str) -> None:
-    descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-    with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
-        stream.write(content)
+from gsa_state.storage import read_encrypted, write_new_private
 
 
 def initialize(tenant: str, directory: Path) -> None:
@@ -23,11 +16,11 @@ def initialize(tenant: str, directory: Path) -> None:
     bindings = Bindings(tenant=tenant, resources={})
     validate_desired(desired, bindings)
     directory.mkdir(mode=0o700, parents=True, exist_ok=False)
-    _write_new(
+    write_new_private(
         directory / "desired.yaml",
         yaml.safe_dump(desired.model_dump(mode="json"), sort_keys=False),
     )
-    _write_new(
+    write_new_private(
         directory / "bindings.yaml",
         yaml.safe_dump(bindings.model_dump(mode="json"), sort_keys=False),
     )
@@ -55,4 +48,4 @@ def export_review(candidate_path: Path, output: Path) -> None:
     # Validate their structure here, not their suitability as desired state.
     if desired.tenant != bindings.tenant:
         raise SafetyError("candidate tenant aliases differ")
-    _write_new(output, json.dumps(candidate, indent=2, sort_keys=True) + "\n")
+    write_new_private(output, json.dumps(candidate, indent=2, sort_keys=True) + "\n")

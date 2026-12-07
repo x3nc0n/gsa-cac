@@ -11,6 +11,12 @@ from gsa_state.models import JsonDocument
 from gsa_state.safety import MAX_DOCUMENT_BYTES, SafetyError, canonical, reject_secrets
 
 
+def write_new_private(path: Path, content: str) -> None:
+    descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
+        stream.write(content)
+
+
 def _cipher() -> Fernet:
     key = os.environ.get("GSA_STATE_KEY")
     if not key:
