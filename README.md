@@ -38,9 +38,9 @@ It does not contact Microsoft or GitHub.
 
 | Exit | Meaning |
 |---|---|
-| 0 | Offline validation passed; complete inventory/reports; or complete plan with no drift |
+| 0 | Offline validation passed; complete inventory/reports/site; or complete plan with no drift |
 | 1 | Invalid input, authentication, file, encryption, or command failure |
-| 2 | Incomplete inventory/plan/reports, or an unadopted baseline awaiting review |
+| 2 | Incomplete inventory/plan/reports/site, or an unadopted baseline awaiting review |
 | 3 | Complete plan with changes requiring manual action |
 
 ## Encrypted observations and baseline
@@ -124,6 +124,11 @@ Remove the reports and their directory promptly under your organization's
 retention/disposal policy, including editor copies, backups and trash; ordinary
 file deletion does not guarantee secure erasure on SSDs or backed-up storage.
 Use a fresh directory for each review; existing output is never overwritten.
+
+For an offline HTML build with a single-tenant, server-authenticated Azure Static
+Web Apps Standard configuration, see the [private report website guide](docs/private-report-site.md).
+The `site` command generates restricted local files only; it does not provision,
+deploy or automatically publish sensitive reports.
 
 ## Live reads: deliberately gated
 
