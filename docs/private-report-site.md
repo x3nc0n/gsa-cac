@@ -25,8 +25,8 @@ The directory is `0700`; all five generated files are `0600`:
 | File | Purpose |
 |---|---|
 | `index.html` | Provenance, resource/coverage counts, FQDN/IP rule breakdown and distinct returned FQDN-pattern counts |
-| `forwarding.html` | Responsive summary tables, all returned resource JSON, typed policy links, rule-scope relationships and orphan resources |
-| `coverage.html` | Every recorded scope/status/reason/page/object count, raw coverage detail and missing expected scopes |
+| `forwarding.html` | Plain-English profile/policy cards, named on/off connections, expandable readable rules, and complete technical details |
+| `coverage.html` | Everyday-language review limits and next checks, with every original collection record in technical details |
 | `site.css` | Local, responsive styling; no external fonts/assets, JavaScript or analytics |
 | `staticwebapp.config.json` | Server-enforced authentication, single-tenant issuer and defensive headers |
 
@@ -35,6 +35,41 @@ truncation. HTML escaping replaces Markdown fences in the website: backticks,
 HTML, link syntax, quotes and control/newline escapes are displayed as data inside
 escaped JSON code blocks, not evaluated as markup. The existing `report` command
 continues producing Markdown and dynamically sized fences.
+
+### Read the summary first
+
+The website and Markdown explain saved settings in everyday language. Profiles
+show traffic purpose and on/off state; policy cards show connected profile names
+and connection switches, mixed forward/bypass actions and what is still unknown.
+Expand **Read … rules in plain English** for every returned domain/IP pattern,
+protocol, port and reported rule switch/order. This list is in reading order,
+not asserted evaluation precedence. Expand **Technical details** for exact
+identifiers, complete JSON (including unknown extensions), link resolution and
+collection evidence. Native `<details>` disclosure controls are closed by default,
+need no JavaScript and are supported by GitHub-flavored Markdown viewers.
+Viewers without disclosure support may show the content without folding it.
+
+Summaries use deterministic translations of known saved fields, not external LLM
+calls, directory queries or guesses about live enforcement. **Forward** configures
+matching traffic to go through Global Secure Access; **bypass** leaves matching
+traffic unforwarded by that rule and is **not a block**. A profile/connection being
+on does not establish end-to-end traffic handling. Unknown enums, missing values,
+explicit nulls and empty lists do not turn into defaults, "match all" or "all ports."
+Client fallback/session extensions stay in technical details rather than receiving
+unverified interpretations.
+
+**Who receives this? Group/user targeting was not captured in this snapshot.**
+Empty associations, null/empty assignment settings and service-principal/app IDs
+do not establish nobody/everybody targeting. Application entitlements are not
+proof of effective forwarding assignment; platform and other assignment conditions
+are independent. A policy's potential audience comes through connected profiles,
+not direct group assignment on the policy. Importer ownership labels are not
+proof that a person authored a rule. No new permissions or directory-read inputs
+are added by this presentation change.
+
+Folding is a readability feature, **not** an access boundary: all technical data
+is present in the authenticated HTML/Markdown, and authorized viewers can expand
+or save it. The entire output remains sensitive.
 
 Exit **2** means the site was written but read coverage is incomplete; this is the
 normal result for snapshots with adapter gaps. Exit **0** requires nonempty,

@@ -91,12 +91,21 @@ before the directory is created. The new directory has owner-only permissions
 
 - `overview.md`: fixture versus Graph provenance, collection time, snapshot catalog
   revision, resource counts, incompleteness, caveats and report links.
-- `forwarding.md`: every returned profile, policy and rule, full nested
-  configuration/metadata/extensions and unavailable fields; typed policy links,
-  exact rule-scope grouping, unresolved links and orphan rules.
-- `coverage.md`: every recorded scope/status/reason/operation/page/object count,
-  plus expected scopes missing coverage. Read failures, authorization problems,
-  adapter gaps, unknowns and empty scoped collections remain distinct.
+- `forwarding.md`: plain-English profile/policy summaries, named on/off connections,
+  and expandable readable rules; complete configuration, identifiers, nested
+  extensions, unavailable fields and relationship evidence in technical details.
+- `coverage.md`: everyday-language review limits and what to check next, with every
+  original collection record and missing expected scope in technical details.
+
+Start with what the saved settings say; expand **Read … rules in plain English**
+for domain/IP/protocol/port matching and **Technical details** for complete JSON.
+Both website and Markdown use closed native disclosure controls, without scripts.
+Forward means send matching traffic through Global Secure Access; bypass means
+leave matching traffic unforwarded by that rule, **not block**. Profile/connection
+switches do not prove effective traffic. Group/user targeting is explicitly
+not captured: empty associations, null assignment settings and app IDs are not
+proof that nobody or everyone receives a profile. Policies may apply through
+connected profiles, not direct group assignments on the policy.
 
 Names never resolve relationships. Scope/ID display order does not establish
 evaluation precedence; absent priority stays unknown. Omitted fields, `null`,

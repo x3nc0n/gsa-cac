@@ -27,18 +27,33 @@ class Page(HTMLParser):
         self.text: list[str] = []
         self.blocks: list[object] = []
         self.code: list[str] | None = None
+        self.details = 0
+        self.in_summary = False
+        self.visible: list[str] = []
+        self.visible_tags: list[tuple[str, dict[str, str | None]]] = []
         self.feed(source)
         self.close()
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         attributes = dict(attrs)
         self.tags.append((tag, attributes))
+        if tag == "details":
+            assert "open" not in attributes
+            self.details += 1
+        elif tag == "summary":
+            self.in_summary = True
+        if not self.details:
+            self.visible_tags.append((tag, attributes))
+        if tag in {"pre", "code"}:
+            assert self.details > 0, "technical JSON must be inside a closed disclosure"
         if tag == "code" and attributes.get("class") == "language-json":
             assert self.code is None
             self.code = []
 
     def handle_data(self, data: str) -> None:
         self.text.append(data)
+        if not self.details or self.details == 1 and self.in_summary:
+            self.visible.append(data)
         if self.code is not None:
             self.code.append(data)
 
@@ -46,6 +61,10 @@ class Page(HTMLParser):
         if tag == "code" and self.code is not None:
             self.blocks.append(json.loads("".join(self.code)))
             self.code = None
+        if tag == "summary":
+            self.in_summary = False
+        elif tag == "details":
+            self.details -= 1
 
 
 def test_site_contains_complete_detail_navigation_and_local_assets(observed: Observation) -> None:
@@ -64,7 +83,7 @@ def test_site_contains_complete_detail_navigation_and_local_assets(observed: Obs
         assert "not destination or domain counts" in text
         assert "wildcards are not individual domains" in text
         assert "not proof of user authorship" in text
-        assert "INCOMPLETE" in text
+        assert "Some information is missing" in text
         assert any(tag == "table" for tag, _ in page.tags)
         hrefs = {attrs["href"] for tag, attrs in page.tags if tag in {"a", "link"}}
         assert {"index.html", "forwarding.html", "coverage.html", "site.css"} <= hrefs
@@ -117,7 +136,7 @@ def test_many_rules_orphans_and_other_resources_are_all_rendered(observed: Obser
     actual = [block for block in page.blocks if isinstance(block, dict) and "kind" in block]
     assert len(actual) == len(observed.resources)
     assert {block["id"] for block in actual} == {item.id for item in observed.resources}
-    assert "forwardingRule: 127 returned objects" in "".join(page.text)
+    assert "Read 126 rules in plain English" in "".join(page.text)
     assert "UNMATCHED/AMBIGUOUS rule scope" in "".join(page.text)
     first = files.copy()
     observed.resources.reverse()
@@ -177,7 +196,7 @@ def test_fqdn_ip_breakdown_and_distinct_patterns_are_literal_not_domains(
     assert forwarding_statistics(observed) == expected
     files, _ = render_site(observed, TENANT)
     text = "".join(Page(files["index.html"]).text)
-    assert "distinct returned fqdn patterns" in text
+    assert "Distinct domain-pattern strings" in text
     assert "NOT counts of actual unique domains" in text
     assert "No wildcard expansion" in text
     markdown, _ = render_reports(observed)
@@ -370,7 +389,7 @@ def test_empty_vs_missing_coverage_and_values_remain_distinct(observed: Observat
     files, complete = render_site(observed, TENANT)
     assert not complete
     text = "".join(Page(files["forwarding.html"]).text)
-    assert "Not returned" in text
+    assert "not captured" in text
     assert "null" in text
     assert "[]" in text
     assert "{}" in text
@@ -387,3 +406,66 @@ def test_empty_vs_missing_coverage_and_values_remain_distinct(observed: Observat
     )
     assert render_site(empty, TENANT)[1]
     assert not render_site(empty.model_copy(update={"coverage": []}), TENANT)[1]
+
+
+def test_default_pages_are_english_with_json_and_ids_only_in_closed_details(
+    observed: Observation,
+) -> None:
+    profile = next(item for item in observed.resources if item.kind == "forwardingProfile")
+    profile.id = "00000000-0000-4000-8000-000000000002"
+    profile.spec["name"] = profile.id
+    files, _ = render_site(observed, TENANT)
+    for name in ("index.html", "forwarding.html", "coverage.html"):
+        page = Page(files[name])
+        assert page.details == 0
+        visible = "".join(page.visible)
+        assert profile.id not in visible
+        for field in ("trafficForwardingType", "unavailable_fields", "catalog_revision"):
+            assert field not in visible
+        assert not any(tag in {"pre", "code"} for tag, _ in page.visible_tags)
+        assert any(tag == "details" for tag, _ in page.tags)
+        assert "<details open" not in files[name]
+    forwarding = Page(files["forwarding.html"])
+    assert "Technical details" in "".join(forwarding.visible)
+    assert "Who receives this? Group/user targeting was not captured" in "".join(forwarding.visible)
+    assert profile.model_dump(mode="json") in forwarding.blocks
+    assert "Unnamed profile" in "".join(forwarding.visible)
+
+
+def test_disabled_link_and_bypass_are_readable_without_claiming_effective_targeting(
+    observed: Observation,
+) -> None:
+    profile = next(item for item in observed.resources if item.kind == "forwardingProfile")
+    policy = next(item for item in observed.resources if item.kind == "forwardingPolicy")
+    rule = next(item for item in observed.resources if item.kind == "forwardingRule")
+    profile.spec.update(
+        {
+            "name": "Work profile",
+            "state": "disabled",
+            "associations": [],
+            "policies": [{"id": "link", "state": "disabled", "policy": {"id": policy.id}}],
+        }
+    )
+    profile.extensions["assignmentRules"] = None
+    policy.spec["name"] = "Example traffic policy"
+    rule.spec.update(
+        {
+            "action": "bypass",
+            "protocol": "udp",
+            "ports": [53],
+            "ruleType": "fqdn",
+            "destinations": [{"value": "*.example.test"}],
+        }
+    )
+    files, _ = render_site(observed, TENANT)
+    page = Page(files["forwarding.html"])
+    visible = "".join(page.visible)
+    assert "Example traffic policy" in visible
+    assert "Off in this snapshot" in visible
+    assert "bypass, not a block" in visible
+    assert "not direct group assignment" in visible
+    assert "Group/user targeting was not captured" in visible
+    all_text = "".join(page.text)
+    assert "Domain pattern: *.example.test. UDP. Ports: 53." in all_text
+    assert "not the order traffic is evaluated" in visible
+    assert "Read 1 rule in plain English" in visible

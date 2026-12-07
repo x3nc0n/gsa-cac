@@ -13,6 +13,14 @@ from pydantic import JsonValue
 from gsa_state.models import Coverage, Observation, ObservedResource
 from gsa_state.safety import SafetyError, reject_secrets
 from gsa_state.storage import write_new_private
+from gsa_state.summaries import (
+    AUDIENCE,
+    READING_GUIDE,
+    SummaryTable,
+    configuration_sections,
+    limitations,
+    overview_tables,
+)
 
 REVIEW_CAVEATS = (
     "Sensitive plaintext topology: restrict access and dispose of "
@@ -246,96 +254,113 @@ def render_reports(observed: Observation) -> tuple[dict[str, str], bool]:
     missing = expected_scopes(observed) - records.keys()
     complete = review_complete(observed)
     counts = Counter(item.kind for item in observed.resources)
+    status = (
+        "The recorded reads finished; this is still not an end-to-end traffic check."
+        if complete
+        else "Some information is missing. Read the review limits before relying on this."
+    )
+    provenance = observed.model_dump(mode="json", exclude={"resources", "coverage"})
     overview = (
-        "# Configuration review overview\n\n"
-        + REVIEW_CAVEATS
-        + f"Tenant alias: {_text(observed.tenant)}\n\n"
-        + f"Source: {_text(observed.source)} "
-        + (
-            "(synthetic fixture; not live evidence)"
-            if observed.source == "fixture"
-            else "(Graph-collected snapshot; offline historical evidence, not a current live read)"
-        )
-        + f"\n\nCollected at: {_text(observed.collected_at.isoformat())}\n\n"
-        + f"Snapshot catalog revision: {_text(observed.catalog_revision)} "
-        + "(recorded provenance; not reinterpreted using the installed catalog).\n\n"
-        + f"Coverage: {'complete for recorded/expected scopes' if complete else 'INCOMPLETE'}; "
-        + f"{len(records)} recorded scopes; {len(missing)} expected scopes without a record; "
-        + f"{sum(not record.complete for record in records.values())} incomplete records.\n\n"
-        + f"Resources returned: {len(observed.resources)}.\n\n"
-        + _json(dict(sorted(counts.items())))
-        + "## Rule objects and returned patterns\n\n"
-        + PATTERN_CAVEATS
+        "# Your traffic settings at a glance\n\n"
+        + status
         + "\n\n"
-        + _json(forwarding_statistics(observed))
-        + "[Forwarding configuration and relationships](forwarding.md) | "
-        + "[Coverage, failures and adapter gaps](coverage.md)\n"
+        + (
+            "Example data, not live evidence."
+            if observed.source == "fixture"
+            else "Saved Microsoft Graph snapshot, not a current live check."
+        )
+        + f" Collected: {_text(observed.collected_at.isoformat())}.\n\n"
+        + READING_GUIDE
+        + "\n\n"
+        + AUDIENCE
+        + "\n\n"
+        + "".join(
+            _summary_table(table)
+            for table in overview_tables(observed, forwarding_statistics(observed))
+        )
+        + "Domain-pattern counts are exact saved strings, not actual unique domains. "
+        "No wildcards are expanded and no domain names are looked up.\n\n"
+        + "[Read traffic settings](forwarding.md) | [Read review limits](coverage.md)\n\n"
+        + _disclosure(
+            REVIEW_CAVEATS
+            + PATTERN_CAVEATS
+            + "\n\n"
+            + "Snapshot provenance and catalog revision (not the installed catalog):\n\n"
+            + _json(provenance)
+            + _json(dict(sorted(counts.items())))
+            + _json(forwarding_statistics(observed))
+            + f"Complete recorded/expected scopes: {complete}.\n\n"
+        )
     )
-    forwarding = (
-        "# Forwarding configuration\n\n"
-        + REVIEW_CAVEATS
-        + "Display order is scope/ID order, never evaluation precedence. Priorities are shown "
-        "only when returned, in the configuration below. Missing priority is unknown. "
-        "Names are never used to resolve relationships.\n\n"
-    )
+    forwarding = "# What your traffic settings say\n\n" + status + "\n\n" + READING_GUIDE + "\n\n"
     policies = _ordered(observed, "forwardingPolicy")
     rules = _ordered(observed, "forwardingRule")
-    for kind, title in (
-        ("forwardingProfile", "Profiles"),
-        ("forwardingPolicy", "Policies"),
-        ("forwardingRule", "Rules"),
-    ):
-        items = _ordered(observed, kind)
-        forwarding += f"## {title} ({len(items)} returned)\n\n"
-        if not items:
+    for section in configuration_sections(observed):
+        forwarding += f"## {section.title}\n\n"
+        if not section.cards:
             forwarding += (
-                "No resources returned for this kind. Consult scoped coverage; "
-                "this alone does not establish an empty collection.\n\n"
+                "No entries were returned. This alone does not establish that none exist; "
+                "read the review limits.\n\n"
             )
-        for number, item in enumerate(items, 1):
-            forwarding += _details(item, number)
-            forwarding += resource_review(
-                item, policies, rules, records, text=_text, json_block=_json
+        for card in section.cards:
+            forwarding += f"### {_text(card.title)}\n\n"
+            forwarding += "".join(_text(paragraph) + "\n\n" for paragraph in card.paragraphs)
+            forwarding += "".join(_summary_table(table) for table in card.tables)
+            technical = REVIEW_CAVEATS + "".join(
+                _details(item, number)
+                + resource_review(item, policies, rules, records, text=_text, json_block=_json)
+                for number, item in enumerate(card.resources, 1)
             )
-    others = sorted(
-        (
-            item
-            for item in observed.resources
-            if item.kind
-            not in {
-                "forwardingProfile",
-                "forwardingPolicy",
-                "forwardingRule",
-            }
-        ),
-        key=lambda item: (item.kind, item.scope, item.id),
-    )
-    forwarding += f"## Other returned resources ({len(others)})\n\n"
-    for number, item in enumerate(others, 1):
-        forwarding += _details(item, number)
-
-    coverage = (
-        "# Collection coverage\n\n"
-        + REVIEW_CAVEATS
-        + COVERAGE_CAVEATS
-        + "\n\n"
-        + f"Overall: {'complete for recorded/expected scopes' if complete else 'INCOMPLETE'}.\n\n"
-        + "## Recorded scopes\n\n"
-    )
-    for record in sorted(observed.coverage, key=lambda record: record.scope):
-        coverage += _json(record.model_dump(mode="json"))
-        if record.complete and record.objects == 0:
-            coverage += (
-                "Zero objects recorded for this scope; relationship counters do not "
-                "establish empty relationships. See forwarding configuration.\n\n"
-            )
+            forwarding += _disclosure(technical)
     missing_scopes: list[JsonValue] = [scope for scope in sorted(missing)]
-    coverage += "## Expected scopes without coverage (unknown)\n\n" + _json(missing_scopes)
-    coverage += (
-        "Additional unsupported feature scopes may not be enumerated in this snapshot. "
-        "Even complete recorded/expected scopes are not complete tenant coverage.\n"
+    coverage = (
+        "# What still needs checking\n\n"
+        + status
+        + "\n\n"
+        + "Missing information is not proof that a feature is unused or a rule does not exist. "
+        "Empty connection lists and application identifiers do not establish group assignments.\n\n"
+        + "".join(_text(note) + "\n\n" for note in limitations(observed, len(missing)))
+        + _disclosure(
+            REVIEW_CAVEATS
+            + COVERAGE_CAVEATS
+            + "\n\n"
+            + "".join(
+                _json(record.model_dump(mode="json"))
+                for record in sorted(observed.coverage, key=lambda record: record.scope)
+            )
+            + "Expected scopes without coverage (unknown):\n\n"
+            + _json(missing_scopes)
+            + "Additional unsupported feature scopes may not be enumerated. "
+            "Zero relationship counters do not establish empty relationships.\n\n"
+        )
     )
     return {"overview.md": overview, "forwarding.md": forwarding, "coverage.md": coverage}, complete
+
+
+def _disclosure(content: str) -> str:
+    return "<details>\n<summary>Technical details</summary>\n\n" + content + "\n</details>\n\n"
+
+
+def _summary_table(table: SummaryTable) -> str:
+    rendered = (
+        f"**{table.caption}**\n\n"
+        + "| "
+        + " | ".join(table.headers)
+        + " |\n"
+        + "| "
+        + " | ".join("---" for _ in table.headers)
+        + " |\n"
+        + "".join("| " + " | ".join(_text(cell) for cell in row) + " |\n" for row in table.rows)
+        + "\n"
+    )
+    if table.expandable:
+        return (
+            f"<details>\n<summary>Read {len(table.rows)} "
+            f"{'rule' if len(table.rows) == 1 else 'rules'} in plain English</summary>\n\n"
+            + rendered
+            + "\n</details>\n\n"
+        )
+    return rendered
 
 
 def write_reports(observed: Observation, directory: Path, *, allow_plaintext: bool = False) -> bool:

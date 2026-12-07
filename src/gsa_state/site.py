@@ -5,13 +5,14 @@ from __future__ import annotations
 import json
 import re
 from collections import Counter
+from collections.abc import Sequence
 from html import escape
 from pathlib import Path
 from uuid import UUID
 
 from pydantic import JsonValue
 
-from gsa_state.models import Observation, ObservedResource
+from gsa_state.models import Observation
 from gsa_state.reports import (
     COVERAGE_CAVEATS,
     PATTERN_CAVEATS,
@@ -24,6 +25,14 @@ from gsa_state.reports import (
 )
 from gsa_state.safety import SafetyError
 from gsa_state.storage import write_new_private
+from gsa_state.summaries import (
+    AUDIENCE,
+    READING_GUIDE,
+    SummaryTable,
+    configuration_sections,
+    limitations,
+    overview_tables,
+)
 
 _STYLE = """\
 :root { color-scheme: light dark; font-family: system-ui, sans-serif; line-height: 1.5; }
@@ -42,6 +51,9 @@ pre { padding: 1rem; border: 1px solid #888; white-space: pre-wrap; overflow-wra
 code { font-family: ui-monospace, monospace; white-space: pre-wrap; }
 .notes { white-space: pre-wrap; overflow-wrap: anywhere; }
 article { margin: 2rem 0; border-top: 1px solid #888; }
+details { border: 1px solid #888; border-radius: .4rem; margin: 1rem 0; padding: .8rem; }
+summary { cursor: pointer; font-weight: 600; }
+summary:focus-visible { outline: .2rem solid currentColor; }
 footer { margin-top: 3rem; }
 @media (prefers-color-scheme: dark) {
   a { color: #9dc5ff; } th { background: #293344; color: #fff; }
@@ -100,7 +112,7 @@ def _paragraphs(value: str) -> str:
     return "".join(f"<p>{escape(paragraph)}</p>\n" for paragraph in value.strip().split("\n\n"))
 
 
-def _table(caption: str, headers: list[str], rows: list[list[str]]) -> str:
+def _table(caption: str, headers: Sequence[str], rows: Sequence[Sequence[str]]) -> str:
     heading = "".join(f'<th scope="col">{escape(header)}</th>' for header in headers)
     body = "".join(
         "<tr>" + "".join(f"<td>{escape(cell)}</td>" for cell in row) + "</tr>" for row in rows
@@ -112,14 +124,27 @@ def _table(caption: str, headers: list[str], rows: list[list[str]]) -> str:
     )
 
 
-def _field(resource: ObservedResource, name: str) -> str:
-    if name not in resource.spec:
-        return "Not returned"
-    return json.dumps(resource.spec[name], sort_keys=True, ensure_ascii=True, allow_nan=False)
+def _disclosure(content: str, title: str = "Technical details") -> str:
+    return f"<details><summary>{escape(title)}</summary>{content}</details>\n"
+
+
+def _summary_table(table: SummaryTable) -> str:
+    rendered = _table(table.caption, table.headers, table.rows)
+    if table.expandable:
+        return _disclosure(
+            rendered,
+            f"Read {len(table.rows)} {'rule' if len(table.rows) == 1 else 'rules'} "
+            "in plain English",
+        )
+    return rendered
 
 
 def _page(title: str, body: str, complete: bool) -> str:
-    status = "Complete recorded/expected read scopes" if complete else "INCOMPLETE coverage"
+    status = (
+        "The recorded reads finished; this is still not an end-to-end traffic check."
+        if complete
+        else "Some information is missing. Read the review limits before relying on this."
+    )
     return (
         '<!doctype html>\n<html lang="en"><head><meta charset="utf-8">'
         '<meta name="viewport" content="width=device-width, initial-scale=1">'
@@ -127,11 +152,11 @@ def _page(title: str, body: str, complete: bool) -> str:
         f"<title>{escape(title)} | GSA review</title>"
         '<link rel="stylesheet" href="site.css"></head><body id="top">'
         '<header><p>GSA configuration review</p><nav aria-label="Reports">'
-        '<a href="index.html">Overview</a><a href="forwarding.html">Forwarding</a>'
-        '<a href="coverage.html">Coverage</a><a href="/.auth/logout">Sign out</a>'
+        '<a href="index.html">Overview</a><a href="forwarding.html">Traffic settings</a>'
+        '<a href="coverage.html">Review limits</a><a href="/.auth/logout">Sign out</a>'
         f"</nav></header><main><h1>{escape(title)}</h1>"
-        f'<p class="notice">{status}. This is not complete tenant coverage.</p>'
-        + _paragraphs(REVIEW_CAVEATS)
+        f'<p class="notice">{status}</p>'
+        + _paragraphs(READING_GUIDE)
         + body
         + '</main><footer><a href="#top">Back to top</a>'
         "<p>Snapshot only. Authorized viewers can still copy or save plaintext; "
@@ -151,126 +176,97 @@ def render_site(observed: Observation, tenant_id: str) -> tuple[dict[str, str], 
     rules = [item for item in ordered if item.kind == "forwardingRule"]
     provenance = observed.model_dump(mode="json", exclude={"resources", "coverage"})
     overview = (
-        "<h2>Snapshot provenance</h2>"
+        "<h2>What was saved</h2>"
         + _paragraphs(
             "Synthetic fixture; not live evidence."
             if observed.source == "fixture"
             else "Graph-collected historical snapshot, not a current live read."
         )
+        + _paragraphs(f"Collected: {observed.collected_at.isoformat()}.")
+        + _paragraphs(AUDIENCE)
+        + "".join(
+            _summary_table(table)
+            for table in overview_tables(observed, forwarding_statistics(observed))
+        )
         + _paragraphs(
-            "Catalog revision is recorded snapshot provenance, not the installed catalog."
+            "Domain-pattern counts are exact saved strings, not actual unique domains. "
+            "No wildcards are expanded and no domain names are looked up."
         )
-        + _json(provenance)
-        + _table(
-            "Returned resource objects",
-            ["Kind", "Count"],
-            [[kind, str(count)] for kind, count in sorted(counts.items())],
+        + '<p><a href="forwarding.html">Read traffic settings</a> | '
+        '<a href="coverage.html">Read review limits</a></p>'
+        + _disclosure(
+            _paragraphs(REVIEW_CAVEATS + PATTERN_CAVEATS)
+            + _paragraphs(
+                "Catalog revision is recorded snapshot provenance, not the installed catalog."
+            )
+            + _json(provenance)
+            + _json(dict(sorted(counts.items())))
+            + _json(forwarding_statistics(observed))
         )
-        + _table(
-            "Read coverage",
-            ["Measure", "Count"],
-            [
-                ["Recorded scopes", str(len(records))],
-                [
-                    "Incomplete records",
-                    str(sum(not record.complete for record in records.values())),
-                ],
-                [
-                    "Expected scopes without a record",
-                    str(len(expected_scopes(observed) - records.keys())),
-                ],
-            ],
-        )
-        + "<h2>Rule objects and returned FQDN patterns</h2>"
-        + _paragraphs(PATTERN_CAVEATS)
-        + _table(
-            "Returned rule and pattern counts",
-            ["Metric", "Value"],
-            [
-                [key.replace("_", " "), json.dumps(value, sort_keys=True)]
-                for key, value in forwarding_statistics(observed).items()
-            ],
-        )
-        + '<p><a href="forwarding.html">All configuration and relationships</a> | '
-        '<a href="coverage.html">All coverage and missing expected scopes</a></p>'
     )
-    forwarding = (
-        "<h2>At a glance</h2>"
-        + _paragraphs(
-            "Display order is scope/ID order within each kind, not evaluation precedence. "
-            "Missing priority is unknown. Names never resolve relationships. Not returned, "
-            "null, [] and {} remain distinct; no defaults have been filled in."
-        )
-        + '<p><a href="#details">Read every returned field and relationship</a></p>'
-    )
-    for kind, fields in (
-        (
-            "forwardingProfile",
-            ["name", "state", "priority", "platforms", "associations", "policies"],
-        ),
-        ("forwardingPolicy", ["name", "state", "trafficForwardingType"]),
-        (
-            "forwardingRule",
-            ["name", "ruleType", "action", "priority", "destinations", "protocol", "ports"],
-        ),
-    ):
-        items = [item for item in ordered if item.kind == kind]
-        forwarding += _table(
-            f"{kind}: {len(items)} returned objects",
-            ["ID", "Scope", "Management label", *fields],
-            [
-                [item.id, item.scope, item.management, *[_field(item, field) for field in fields]]
-                for item in items
-            ],
-        )
-    forwarding += '<h2 id="details">All returned resources and relationship review</h2>'
-    for number, item in enumerate(ordered, 1):
-        forwarding += (
-            f"<article><h3>Resource {number}: {escape(item.kind)} / {escape(item.id)}</h3>"
-            "<p>Complete returned resource, including spec, metadata, unknown extensions, "
-            "scope and unavailable fields. Omitted keys mean not returned.</p>"
-            + _json(item.model_dump(mode="json"))
-            + '<div class="notes">'
-            + resource_review(item, policies, rules, records, text=escape, json_block=_json)
-            + "</div></article>"
-        )
-    coverage = (
-        _paragraphs(COVERAGE_CAVEATS)
-        + _table(
-            "Every recorded scope",
-            ["Scope", "Status", "Reason", "Operation", "Pages", "Objects"],
-            [
-                [
-                    record.scope,
-                    record.status.value,
-                    json.dumps(record.reason),
-                    json.dumps(record.operation),
-                    str(record.pages),
-                    str(record.objects),
-                ]
-                for record in sorted(observed.coverage, key=lambda record: record.scope)
-            ],
-        )
-        + "<h2>Complete coverage records</h2>"
-    )
-    for record in sorted(observed.coverage, key=lambda record: record.scope):
-        coverage += _json(record.model_dump(mode="json"))
+    forwarding = ""
+    for section in configuration_sections(observed):
+        forwarding += f"<section><h2>{escape(section.title)}</h2>"
+        if not section.cards:
+            forwarding += _paragraphs(
+                "No entries were returned. This alone does not establish that none exist; "
+                "read the review limits."
+            )
+        for card in section.cards:
+            technical = _paragraphs(REVIEW_CAVEATS)
+            for item in card.resources:
+                technical += (
+                    f"<h4>{escape(item.kind)} / {escape(item.id)}</h4>"
+                    + _json(item.model_dump(mode="json"))
+                    + '<div class="notes">'
+                    + resource_review(item, policies, rules, records, text=escape, json_block=_json)
+                    + "</div>"
+                )
+            forwarding += (
+                f"<article><h3>{escape(card.title)}</h3>"
+                + "".join(_paragraphs(paragraph) for paragraph in card.paragraphs)
+                + "".join(_summary_table(table) for table in card.tables)
+                + _disclosure(technical)
+                + "</article>"
+            )
+        forwarding += "</section>"
     missing: list[JsonValue] = [
         scope for scope in sorted(expected_scopes(observed) - records.keys())
     ]
-    coverage += (
-        "<h2>Expected scopes without coverage: unknown</h2>"
-        + _json(missing)
+    coverage = (
+        "<h2>What still needs checking</h2>"
         + _paragraphs(
-            "Additional unsupported feature scopes may not be enumerated. Unknown is not "
-            "absent. Zero relationship counters do not establish empty relationships; "
-            "consult the forwarding details and exact collection read scope."
+            "Missing information is not proof that a feature is unused or a rule does not exist. "
+            "Empty connection lists and application identifiers do not establish group assignments."
+        )
+        + "".join(_paragraphs(note) for note in limitations(observed, len(missing)))
+        + _table(
+            "Saved read results",
+            ("Check", "Count"),
+            (
+                ("Reads recorded", str(len(records))),
+                ("Reads with limits", str(sum(not record.complete for record in records.values()))),
+                ("Expected areas without read results", str(len(missing))),
+            ),
+        )
+        + _disclosure(
+            _paragraphs(REVIEW_CAVEATS + COVERAGE_CAVEATS)
+            + "".join(
+                _json(record.model_dump(mode="json"))
+                for record in sorted(observed.coverage, key=lambda record: record.scope)
+            )
+            + "<h3>Expected scopes without coverage (unknown)</h3>"
+            + _json(missing)
+            + _paragraphs(
+                "Additional unsupported feature scopes may not be enumerated. "
+                "Zero relationship counters do not establish empty relationships."
+            )
         )
     )
     return {
         "index.html": _page("Overview", overview, complete),
-        "forwarding.html": _page("Forwarding configuration", forwarding, complete),
-        "coverage.html": _page("Coverage", coverage, complete),
+        "forwarding.html": _page("What your traffic settings say", forwarding, complete),
+        "coverage.html": _page("Review limits", coverage, complete),
         "site.css": _STYLE,
         "staticwebapp.config.json": json.dumps(_configuration(tenant_id), indent=2, sort_keys=True)
         + "\n",

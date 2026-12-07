@@ -125,6 +125,28 @@ def _json_blocks(markdown: str) -> list[object]:
     return blocks
 
 
+def test_markdown_json_is_hidden_in_native_disclosures(snapshot: Observation) -> None:
+    reports, _ = render_reports(snapshot)
+    for report in reports.values():
+        depth = 0
+        fence: str | None = None
+        for line in report.splitlines():
+            if fence is not None:
+                if line == fence:
+                    fence = None
+            elif line == "<details>":
+                depth += 1
+            elif line == "</details>":
+                depth -= 1
+            elif line.endswith("json") and set(line[:-4]) == {"`"}:
+                assert depth > 0, "JSON must be hidden until Technical details is expanded"
+                fence = line[:-4]
+        assert depth == 0
+        assert fence is None
+        assert "<details open" not in report
+        assert "<summary>Technical details</summary>" in report
+
+
 def test_full_configuration_and_relationships_are_preserved(snapshot: Observation) -> None:
     reports, complete = render_reports(snapshot)
     assert complete
@@ -135,12 +157,12 @@ def test_full_configuration_and_relationships_are_preserved(snapshot: Observatio
     assert "resolved by forwardingPolicy ID" in reports["forwarding.md"]
     assert reports["forwarding.md"].count("UNRESOLVED: missing linked policy") == 2
     assert "Explicitly empty scoped result" in reports["forwarding.md"]
-    assert "never evaluation precedence" in reports["forwarding.md"]
+    assert "not the order traffic is evaluated" in reports["forwarding.md"]
     assert "Missing priority is unknown" in reports["forwarding.md"]
-    assert "synthetic fixture; not live evidence" in reports["overview.md"]
+    assert "Example data, not live evidence" in reports["overview.md"]
     assert "forwarding.md" in reports["overview.md"]
     assert "coverage.md" in reports["overview.md"]
-    assert "Snapshot catalog revision" in reports["overview.md"]
+    assert "Snapshot provenance and catalog revision" in reports["overview.md"]
     assert "2026&#45;01&#45;01" in reports["overview.md"]
     for name in ("overview.md", "forwarding.md"):
         assert "not destination or domain counts" in reports[name]
@@ -173,7 +195,7 @@ def test_many_rules_orphans_and_other_resources_are_not_lost(snapshot: Observati
         resource.id for resource in snapshot.resources
     }
     assert reports["forwarding.md"].count("UNMATCHED/AMBIGUOUS rule scope") == 2
-    assert "## Rules (128 returned)" in reports["forwarding.md"]
+    assert "Read 126 rules in plain English" in reports["forwarding.md"]
 
 
 def test_relationships_never_resolve_by_name_or_wrong_kind_scope(snapshot: Observation) -> None:
@@ -243,7 +265,7 @@ def test_unknown_missing_failed_and_empty_coverage_are_distinct(snapshot: Observ
     snapshot.coverage = []
     reports, complete = render_reports(snapshot)
     assert not complete
-    assert "INCOMPLETE" in reports["overview.md"]
+    assert "Some information is missing" in reports["overview.md"]
     assert "UNKNOWN" in reports["forwarding.md"]
     assert "Explicitly empty scoped result" not in reports["forwarding.md"]
     assert "No rules returned; empty collection is NOT established" in reports["forwarding.md"]
