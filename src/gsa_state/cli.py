@@ -25,6 +25,7 @@ from gsa_state.models import (
     Observation,
     Plan,
 )
+from gsa_state.onboarding import export_review, initialize
 from gsa_state.planner import plan, validate_desired
 from gsa_state.safety import SafetyError, canonical, read_document
 from gsa_state.storage import read_encrypted, write_encrypted
@@ -63,6 +64,14 @@ def _schemas(directory: Path, check: bool) -> int:
 def _run(args: argparse.Namespace) -> int:
     if args.command == "schemas":
         return _schemas(args.directory, args.check)
+    if args.command == "init":
+        initialize(args.tenant, args.directory)
+        _print({"result": "scaffold_created", "tenant": args.tenant})
+        return 0
+    if args.command == "review":
+        export_review(args.candidate, args.output)
+        _print({"result": "plaintext_review_file_created"})
+        return 0
     catalog = load_catalog()
     if args.command == "catalog":
         _print(catalog.model_dump(mode="json"))
@@ -137,6 +146,18 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Read-only GSA inventory; no apply command exists")
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("catalog", help="show operation evidence and support boundaries")
+    init = commands.add_parser("init", help="create an empty tenant configuration")
+    init.add_argument("--tenant", required=True, help="non-sensitive tenant alias")
+    init.add_argument("--directory", type=Path, required=True, help="new configuration directory")
+    review = commands.add_parser("review", help="write a sensitive plaintext candidate for review")
+    review.add_argument("--candidate", type=Path, required=True)
+    review.add_argument("--output", type=Path, required=True, help="new restricted local file")
+    review.add_argument(
+        "--allow-plaintext",
+        action="store_true",
+        required=True,
+        help="acknowledge the output contains sensitive tenant topology",
+    )
     schemas = commands.add_parser("schemas", help="generate or check JSON Schemas")
     schemas.add_argument("--directory", type=Path, default=Path("schemas"))
     schemas.add_argument("--check", action="store_true")

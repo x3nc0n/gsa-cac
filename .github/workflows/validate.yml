@@ -31,6 +31,11 @@ jobs:
           uv run mypy
           uv run gsa-state schemas --check
           uv run gsa-state validate --desired examples/desired.yaml --bindings examples/bindings.yaml
+      - name: Validate optional tenant configuration
+        run: |
+          if [ -e tenant/desired.yaml ] || [ -e tenant/bindings.yaml ]; then
+            uv run gsa-state validate --desired tenant/desired.yaml --bindings tenant/bindings.yaml
+          fi
       - name: Run synthetic regression tests
         run: uv run pytest
       - name: Check distribution includes its operation catalog
