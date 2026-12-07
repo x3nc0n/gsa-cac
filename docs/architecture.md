@@ -92,8 +92,10 @@ does not hide ciphertext length/timestamp or replace retention/access policy.
 
 1. Offline PR validation has no cloud identity, OIDC permission, decrypt key, or
    environment secret. No `pull_request_target` execution of PR code.
-2. Trusted planning executes protected, pinned code and treats proposed desired
-   state strictly as data. Use a separate per-tenant read application.
+2. A manually configured read-only inventory workflow exists; it is not a
+   trusted planning workflow. Future trusted planning executes protected, pinned
+   code and treats proposed desired state strictly as data. Use a separate
+   per-tenant read application.
 3. Post-merge plan binds reviewed commit SHA, tool/catalog revision, desired and
    observed digests, coverage, tenant, expiry, and risk classes. Merge changes
    require replanning. Artifacts must have authenticated provenance.

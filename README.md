@@ -2,13 +2,21 @@
 
 A **read-only, coverage-aware foundation** for inventorying Microsoft Entra Global
 Secure Access, reviewing an imported baseline, and reporting drift. There is no
-tenant-write command, automatic adoption, migration, or credentialed workflow.
+tenant-write command, automatic adoption, or migration. An opt-in, manually
+configured GitHub Actions workflow supports read-only test-tenant inventory.
 
 Implemented: forwarding profiles (including expanded policy links), acquisition
 policies and rules, encrypted observed snapshots, explicit coverage gaps,
 logical-key bindings, offline validation and manual-only drift reports.
 This is **not a complete tenant inventory**. Unsupported and not-yet-implemented
 features always appear as coverage gaps.
+
+## Start here
+
+Follow the [first tenant inventory guide](docs/getting-started.md) to prepare a
+fork, create a local tenant scaffold, configure a protected GitHub environment
+and read-only Entra identity, and review an encrypted baseline. This is not a
+GSA deployment tool; unsupported areas require separate manual documentation.
 
 ## Local, credential-free use
 
@@ -37,7 +45,8 @@ It does not contact Microsoft or GitHub.
 
 Supply `GSA_STATE_KEY` as a Fernet key from an approved secret manager. Never commit
 it, print it in a workflow, or reuse a credential/private key as the encryption
-key. Commands refuse plaintext snapshot output.
+key. Snapshots and baseline candidates are written encrypted; plaintext review
+requires an explicit local opt-in.
 
 ```sh
 # GSA_STATE_KEY is already injected by your secret manager.
@@ -54,19 +63,23 @@ is adopted or committed**. Review decrypted content only in an approved restrict
 local environment. Replace ID-derived candidate keys with stable logical names.
 Keep sensitive non-secret topology encrypted; keep actual secrets out of Git even
 when encrypted. Observations retain sanitized unknown beta fields, not just SDK
-properties. No command displays raw observed values.
+properties. The review command writes sensitive candidate values only to the
+explicitly requested local file, not to stdout.
 
+For explicit local plaintext review of a candidate, see the
+[first tenant guide](docs/getting-started.md); no raw values are printed to logs.
 `examples/` and `tests/fixtures/` contain synthetic values only. Desired state and
 bindings are separate from observations. The planner compares only explicitly
 declared, bound fields and never interprets omitted resources as deletions.
 
 ## Live reads: deliberately gated
 
-An opt-in `inventory --live --allow-preview-read --tenant <alias>` entry point
-exists for a **future trusted GitHub Actions dispatch/scheduled job**. It uses
-GitHub OIDC and Entra client-credentials exchange, with no user credentials or
-stored client secret. This repository does **not** install such a workflow or
-provision an identity.
+The opt-in manual-dispatch workflow runs
+`inventory --live --allow-preview-read --tenant <alias>` using GitHub OIDC and
+Entra client-credentials exchange, with no user credentials or stored client
+secret. It requires the protected environment and identity setup in the
+[first tenant guide](docs/getting-started.md); this repository does **not**
+provision an identity or configure its protections for you.
 
 It requires `AZURE_TENANT_ID`, `AZURE_CLIENT_ID`, and GitHub's job-provided OIDC
 request variables. The Entra application needs only `NetworkAccess.Read.All` for

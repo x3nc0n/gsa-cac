@@ -105,6 +105,7 @@ def test_oidc_exchange_uses_only_allowed_hosts_and_application_credentials(
         calls.append(request)
         if request.method == "GET":
             assert request.url.params["audience"] == "api://AzureADTokenExchange"
+            assert request.headers["Authorization"] == "Bearer synthetic-job-token"
             return httpx.Response(200, json={"value": "synthetic-assertion"})
         assert request.url.host == "login.microsoftonline.com"
         assert b"grant_type=client_credentials" in request.content
@@ -183,6 +184,96 @@ def test_no_apply_command_exists() -> None:
     with pytest.raises(SystemExit) as error:
         main(["apply"])
     assert error.value.code == 2
+
+
+def test_init_creates_empty_configuration_without_overwrite(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    directory = tmp_path / "tenant"
+    args = ["init", "--tenant", "test", "--directory", str(directory)]
+    assert main(args) == 0
+    assert (
+        main(
+            [
+                "validate",
+                "--desired",
+                str(directory / "desired.yaml"),
+                "--bindings",
+                str(directory / "bindings.yaml"),
+            ]
+        )
+        == 0
+    )
+    original = (directory / "desired.yaml").read_bytes()
+    assert stat.S_IMODE((directory / "desired.yaml").stat().st_mode) == 0o600
+    assert main(args) == 1
+    assert (directory / "desired.yaml").read_bytes() == original
+    assert main(["init", "--tenant", "../bad", "--directory", str(tmp_path / "bad")]) == 1
+    assert not (tmp_path / "bad").exists()
+    capsys.readouterr()
+
+
+def test_candidate_review_requires_explicit_plaintext_and_never_overwrites(
+    observed: Observation,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setenv("GSA_STATE_KEY", Fernet.generate_key().decode())
+    snapshot = tmp_path / "observed.enc"
+    candidate = tmp_path / "candidate.enc"
+    output = tmp_path / "review.json"
+    write_encrypted(snapshot, observed.model_dump(mode="json"))
+    assert main(["baseline", "--observed", str(snapshot), "--output", str(candidate)]) == 2
+    capsys.readouterr()
+    args = ["review", "--candidate", str(candidate), "--output", str(output)]
+    with pytest.raises(SystemExit):
+        main(args)
+    assert not output.exists()
+    assert main([*args, "--allow-plaintext"]) == 0
+    assert json.loads(output.read_text()) == read_encrypted(candidate)
+    assert stat.S_IMODE(output.stat().st_mode) == 0o600
+    stdout = capsys.readouterr().out
+    assert "mail.example.test" not in stdout
+    original = output.read_bytes()
+    assert main([*args, "--allow-plaintext"]) == 1
+    assert output.read_bytes() == original
+    monkeypatch.setenv("GSA_STATE_KEY", Fernet.generate_key().decode())
+    assert (
+        main(
+            [
+                "review",
+                "--candidate",
+                str(candidate),
+                "--output",
+                str(tmp_path / "wrong-key.json"),
+                "--allow-plaintext",
+            ]
+        )
+        == 1
+    )
+    assert not (tmp_path / "wrong-key.json").exists()
+
+
+def test_review_rejects_non_candidate(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    monkeypatch.setenv("GSA_STATE_KEY", Fernet.generate_key().decode())
+    path = tmp_path / "input.enc"
+    write_encrypted(path, {"candidate_only": False})
+    output = tmp_path / "review.json"
+    assert (
+        main(
+            [
+                "review",
+                "--candidate",
+                str(path),
+                "--output",
+                str(output),
+                "--allow-plaintext",
+            ]
+        )
+        == 1
+    )
+    assert not output.exists()
 
 
 def test_redaction_preserves_subtype_but_not_private_key() -> None:
