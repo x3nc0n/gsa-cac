@@ -9,11 +9,11 @@ tenant with the applicable GSA licenses and an authorized administrator.
 
 ## 1. Prepare your copy
 
-Fork or clone the repository. A fork on GitHub is required for the supplied
-live workflow; a local clone alone can run the fixture but cannot authenticate
-to Graph. Make the fork private if your organization's policy requires it.
-Replace the removed upstream `CODEOWNERS` with your own reviewers if you use
-code-owner protection.
+Fork or clone the repository. The supplied live workflow requires a GitHub
+repository, which can be a fork or an independent repository created from a
+clone; a local clone alone can run the fixture but cannot authenticate to
+Graph. Choose repository visibility according to your organization's policy.
+Add your own `CODEOWNERS` if you use code-owner protection.
 
 Install Python 3.12 and [uv](https://docs.astral.sh/uv/getting-started/installation/),
 then, from the repository root:
@@ -40,18 +40,50 @@ either exists. CI does not validate files only on your workstation.
 
 ## 2. Establish trust before enabling live reads
 
-The supplied manual-dispatch workflow runs code from your fork's default branch
-with a tenant read identity. **Do not configure the identity or run the workflow
-until all of the following protections are in place:**
+The supplied manual-dispatch workflow runs code from your repository's default
+branch with a tenant read identity. Its recommended protections depend on your
+GitHub plan and repository visibility:
+
+- Confirm that branch protection and the environment features below are available
+  for your particular repository. GitHub's plan and feature availability can
+  change; see [protected branches](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches)
+  and [environments](https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments).
+- For example, GitHub Team supports environment secrets, variables, and
+  deployment branch restrictions in private repositories, but required
+  environment reviewers are limited to public repositories on Team. Other
+  protections may vary by plan and repository settings; verify rather than
+  assuming that all rules are available. GitHub Free does not provide
+  environment secrets for private repositories, so the supplied workflow
+  cannot use its documented configuration there.
+- If an enforcement feature is unavailable, you may still choose to use a
+  supported setup after assessing and explicitly accepting the residual risk.
+  Restrict repository write, admin, workflow and secret access to trusted
+  operators; use a documented manual review and approval process for changes
+  and runs; and record the missing controls and their risk owner. These measures
+  are **not equivalent** to enforced branch protection or an independent
+  environment approval and can be bypassed by authorized users.
+
+Without enforced branch protection, a writer can change the code or workflow
+that runs with the identity; without required environment approval, a job can
+access the identity and key without an independent reviewer. Malicious or
+compromised workflow code could read tenant data or expose the encryption key.
+The workflow's default-branch check and the OIDC environment subject do not
+protect against a writer changing the workflow or creating another one that
+uses the same environment. Use the strongest available controls, or do not
+enable live reads if your organization cannot accept the remaining risk.
+
+Before configuring the identity:
 
 1. Protect the default branch and require review for changes to workflows,
-   dependencies, and Python code. Restrict who can push, merge and dispatch
-   workflows. Review the copied workflow and pinned actions before granting trust.
+   dependencies, and Python code where available. Restrict who can push, merge
+   and dispatch workflows. Review the copied workflow and pinned actions before
+   granting trust; record any unavailable enforcement and accepted risks.
 2. Create a GitHub environment named `gsa-inventory`. Configure deployment
-   branch restrictions to permit only the protected default branch and require
-   appropriate independent reviewers. Ensure your GitHub plan supports the
-   necessary environment protections; if not, do not use this workflow until an
-   equivalent trusted execution setup has been established.
+   branch restrictions to permit only the default branch and require appropriate
+   independent reviewers where available. Select the named branch explicitly:
+   GitHub's "protected branches only" option allows all branches if there are no
+   branch protection rules. Use manual review and document the residual risk
+   when reviewer enforcement is unavailable.
 3. In the **test tenant**, create a dedicated single-tenant Entra application and
    its service principal. Add Microsoft Graph **application** permission
    `NetworkAccess.Read.All` and have an authorized administrator grant tenant-wide
@@ -61,9 +93,9 @@ until all of the following protections are in place:**
    issuer `https://token.actions.githubusercontent.com`, audience
    `api://AzureADTokenExchange`, and exact subject
    `repo:OWNER/REPOSITORY:environment:gsa-inventory`, replacing OWNER and
-   REPOSITORY with your fork's exact GitHub names. This subject trusts jobs using
+   REPOSITORY with your repository's exact GitHub names. This subject trusts jobs using
    the environment; **it does not itself restrict branches or workflows**.
-   Environment restrictions and branch protections are essential.
+   Environment restrictions and branch protections reduce that risk when available.
 5. In that GitHub environment, create variables `AZURE_TENANT_ID` and
    `AZURE_CLIENT_ID` with the directory ID and application (client) ID. Create
    the environment secret `GSA_STATE_KEY` with a Fernet key from your approved
@@ -79,7 +111,7 @@ and are deliberately not automated by this repository.
 
 ## 3. Run and review inventory
 
-From Actions, select **Read-only tenant inventory**, choose the protected default
+From Actions, select **Read-only tenant inventory**, choose the default
 branch, enter the same non-sensitive tenant alias as the scaffold, and run it.
 Approve the environment deployment if prompted. The workflow only runs for the
 default branch and saves an encrypted `gsa-observed` artifact for seven days.

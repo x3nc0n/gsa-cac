@@ -17,6 +17,8 @@ Follow the [first tenant inventory guide](docs/getting-started.md) to prepare a
 fork, create a local tenant scaffold, configure a protected GitHub environment
 and read-only Entra identity, and review an encrypted baseline. This is not a
 GSA deployment tool; unsupported areas require separate manual documentation.
+GitHub plan and repository visibility determine which workflow protections are
+available; the guide explains the security gaps and options.
 
 ## Local, credential-free use
 
