@@ -91,11 +91,33 @@ Before configuring the identity:
    application (client) ID and directory (tenant) ID in the Entra portal.
 4. Add a federated identity credential to that application for GitHub Actions:
    issuer `https://token.actions.githubusercontent.com`, audience
-   `api://AzureADTokenExchange`, and exact subject
-   `repo:OWNER/REPOSITORY:environment:gsa-inventory`, replacing OWNER and
-   REPOSITORY with your repository's exact GitHub names. This subject trusts jobs using
-   the environment; **it does not itself restrict branches or workflows**.
-   Environment restrictions and branch protections reduce that risk when available.
+   `api://AzureADTokenExchange`, and an exact subject matching your repository's
+   OIDC configuration. Inspect that configuration before choosing the subject:
+
+   ```sh
+   gh api repos/OWNER/REPOSITORY/actions/oidc/customization/sub
+   ```
+
+   For the default subject template (`use_default: true`):
+   - If `use_immutable_subject` is true, use the returned `sub_claim_prefix`
+     followed by `:environment:gsa-inventory`. For example:
+     `repo:OWNER@OWNER_ID/REPOSITORY@REPOSITORY_ID:environment:gsa-inventory`.
+     Use the actual prefix, including its numeric IDs, rather than substituting
+     names into the legacy format.
+   - For the legacy name-only subject, use
+     `repo:OWNER/REPOSITORY:environment:gsa-inventory`, replacing OWNER and
+     REPOSITORY with your repository's exact GitHub names.
+
+   If a custom subject template is configured, match its exact claim order and
+   values instead; neither example above is a universal template. Subjects are
+   case-sensitive. Do not disable immutable subjects or broaden trust to work
+   around a mismatch. Entra sign-in error `700213` indicates that the presented
+   subject did not match a federated identity record; compare the subject,
+   issuer and audience without printing assertions or access tokens.
+
+   This subject trusts jobs using the environment; **it does not itself restrict
+   branches or workflows**. Environment restrictions and branch protections
+   reduce that risk when available.
 5. In that GitHub environment, create variables `AZURE_TENANT_ID` and
    `AZURE_CLIENT_ID` with the directory ID and application (client) ID. Create
    the environment secret `GSA_STATE_KEY` with a Fernet key from your approved
