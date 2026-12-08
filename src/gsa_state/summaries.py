@@ -8,6 +8,11 @@ from dataclasses import dataclass
 
 from pydantic import JsonValue
 
+from gsa_state.inventory import (
+    app_access_requested,
+    directory_id,
+    linked_service_principal,
+)
 from gsa_state.models import Observation, ObservedResource
 
 AUDIENCE = "Who receives this? Group/user targeting was not captured in this snapshot."
@@ -68,19 +73,27 @@ def labels(observed: Observation) -> dict[tuple[str, str], str]:
     counts: Counter[str] = Counter()
     for item in sorted(observed.resources, key=lambda item: (item.kind, item.scope, item.id)):
         counts[item.kind] += 1
-        name = item.spec.get("name")
-        meaningful = (
-            isinstance(name, str)
-            and bool(name.strip())
-            and name != item.id
-            and not re.fullmatch(r"[{]?[0-9a-fA-F-]{32,38}[}]?", name.strip())
+        name = _display_name(
+            item.spec.get("displayName" if item.kind == "servicePrincipal" else "name"),
+            item.id,
         )
         result[(item.kind, item.id)] = (
             name
-            if meaningful and isinstance(name, str)
+            if name is not None
             else f"Unnamed {_KINDS.get(item.kind, 'saved item')} {counts[item.kind]}"
         )
     return result
+
+
+def _display_name(value: JsonValue, identifier: JsonValue) -> str | None:
+    return (
+        value
+        if isinstance(value, str)
+        and value.strip()
+        and value != identifier
+        and not re.fullmatch(r"[{]?[0-9a-fA-F-]{32,38}[}]?", value.strip())
+        else None
+    )
 
 
 def switch(setting: dict[str, JsonValue]) -> str:
@@ -261,6 +274,121 @@ def _platforms(item: ObservedResource) -> str:
     return "The device platform setting could not be translated; see technical details."
 
 
+def _app_access_cards(
+    observed: Observation,
+    profiles: list[ObservedResource],
+    names: dict[tuple[str, str], str],
+) -> tuple[tuple[SummaryCard, ...], set[tuple[str, str]]]:
+    if not app_access_requested(observed):
+        return (), set()
+    linked: dict[str, list[str]] = {}
+    for profile in profiles:
+        identifier = linked_service_principal(profile)
+        if identifier is not None:
+            linked.setdefault(identifier, []).append(names[(profile.kind, profile.id)])
+    cards = []
+    consumed: set[tuple[str, str]] = set()
+    records = {record.scope: record for record in observed.coverage}
+    for number, (identifier, profile_names) in enumerate(sorted(linked.items()), 1):
+        item_scope = f"servicePrincipals/{identifier}"
+        assignment_scope = f"{item_scope}/appRoleAssignedTo"
+        apps = [
+            item
+            for item in observed.resources
+            if item.kind == "servicePrincipal"
+            and directory_id(item.id) == identifier
+            and item.scope == item_scope
+        ]
+        app = apps[0] if len(apps) == 1 else None
+        assignments = sorted(
+            (
+                item
+                for item in observed.resources
+                if item.kind == "appRoleAssignment" and item.scope == assignment_scope
+            ),
+            key=lambda item: item.id,
+        )
+        title = (
+            _display_name(app.spec.get("displayName"), app.id) if app is not None else None
+        ) or f"Linked enterprise app {number}"
+        required = app.spec.get("appRoleAssignmentRequired") if app is not None else None
+        if required is True:
+            requirement = (
+                "This enterprise app requires an app assignment for access. "
+                "Other access conditions may still apply."
+            )
+        elif required is False:
+            requirement = (
+                "This enterprise app does not require an app assignment for access. "
+                "Listed assignments are not an exhaustive audience."
+            )
+        elif app is not None and "appRoleAssignmentRequired" in app.spec and required is None:
+            requirement = "Whether the app requires an assignment was returned without a value."
+        else:
+            requirement = "Whether the app requires an assignment was not captured or recognized."
+        record = records.get(assignment_scope)
+        if record is None:
+            result = "App access was not captured; a missing list is not an empty list."
+        elif record.complete and record.pages > 0 and record.objects == len(assignments):
+            result = (
+                f"The app-access list was read: {len(assignments)} entries returned."
+                if assignments
+                else "The app-access list was read and returned empty. "
+                "This does not mean nobody receives GSA traffic."
+            )
+        else:
+            problem = (
+                "access was refused"
+                if record.status.value == "permission_denied"
+                else "the read was incomplete or could not be confirmed"
+            )
+            result = f"App access is incomplete: {problem}. This is not an empty-list result."
+        rows = []
+        for assignment in assignments:
+            if directory_id(assignment.spec.get("resourceId")) != identifier:
+                rows.append(("Unverified app-access entry", "App link not established"))
+                continue
+            principal_name = _display_name(
+                assignment.spec.get("principalDisplayName"), assignment.spec.get("principalId")
+            )
+            principal_type = assignment.spec.get("principalType")
+            kind = (
+                {"User": "User", "Group": "Group", "ServicePrincipal": "Application"}.get(
+                    principal_type, "Recipient type not recognized"
+                )
+                if isinstance(principal_type, str)
+                else "Recipient type not captured"
+            )
+            rows.append((principal_name or "Recipient name not captured", kind))
+        resources = (*apps, *assignments)
+        consumed.update((item.kind, item.id) for item in resources)
+        cards.append(
+            SummaryCard(
+                title,
+                (
+                    "App connected in the saved references to: " + "; ".join(profile_names) + ".",
+                    requirement,
+                    result,
+                    "These are enterprise-app access entries, not effective GSA traffic "
+                    "assignments. They do not establish which users, devices or platforms "
+                    "receive a forwarding profile. Group membership was not expanded, and "
+                    "recent assignment changes may not yet be reflected.",
+                ),
+                resources,
+                (
+                    SummaryTable(
+                        "Recorded app recipients (not traffic targeting)",
+                        ("Recipient", "Kind of recipient"),
+                        tuple(rows),
+                    ),
+                )
+                if rows
+                else (),
+            )
+        )
+    return tuple(cards), consumed
+
+
 def configuration_sections(observed: Observation) -> list[SummarySection]:
     names = labels(observed)
     profiles = _ordered(observed, "forwardingProfile")
@@ -268,6 +396,7 @@ def configuration_sections(observed: Observation) -> list[SummarySection]:
     rules = _ordered(observed, "forwardingRule")
     valid_policies = {item.id: item for item in policies if item.scope == "forwardingPolicies"}
     links: dict[str, list[tuple[ObservedResource, dict[str, JsonValue]]]] = {}
+    app_cards, consumed_apps = _app_access_cards(observed, profiles, names)
     profile_cards = []
     for profile in profiles:
         connections = []
@@ -308,6 +437,13 @@ def configuration_sections(observed: Observation) -> list[SummarySection]:
                     "Empty association lists, assignment settings or application identifiers "
                     "do not "
                     "establish that nobody or everybody is assigned.",
+                    (
+                        "Recorded enterprise-app access is shown separately below; "
+                        "it does not establish traffic targeting."
+                        if app_access_requested(observed)
+                        and linked_service_principal(profile) is not None
+                        else "Enterprise-app recipients were not captured for this profile."
+                    ),
                     _ownership(profile),
                 ),
                 (profile,),
@@ -427,11 +563,16 @@ def configuration_sections(observed: Observation) -> list[SummarySection]:
             (item,),
         )
         for item in sorted(observed.resources, key=lambda item: (item.kind, item.scope, item.id))
-        if item.kind not in _KINDS
+        if item.kind not in _KINDS and (item.kind, item.id) not in consumed_apps
     )
     return [
         SummarySection("Traffic profiles", tuple(profile_cards)),
         SummarySection("Traffic policies", tuple(policy_cards)),
+        *(
+            [SummarySection("Enterprise-app access (not traffic targeting)", app_cards)]
+            if app_cards
+            else []
+        ),
         *(
             [SummarySection("Rules without a matching policy", orphan_cards)]
             if orphan_cards
@@ -475,11 +616,17 @@ def overview_tables(
 def limitations(observed: Observation, missing: int) -> list[str]:
     counts: Counter[str] = Counter()
     for record in observed.coverage:
-        if record.reason in {"adapter_not_implemented", "no_verified_adapter_contract"}:
+        if record.reason == "opt_in_not_requested":
+            counts["opted_out"] += 1
+        elif record.reason in {"adapter_not_implemented", "no_verified_adapter_contract"}:
             counts["not_collected"] += 1
         elif not record.complete:
             counts[record.status.value] += 1
     explanations = {
+        "opted_out": (
+            "optional app-access reads were not requested; "
+            "ask the inventory administrator about the separate read-only opt-in."
+        ),
         "not_collected": "areas are not collected by this version; review them separately.",
         "partial": "reads returned only part of their data; collect again before relying on them.",
         "failed": "reads failed; resolve the collection problem and collect again.",

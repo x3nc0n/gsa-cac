@@ -20,6 +20,8 @@ class Operation(Model):
     delegated_permission: str | None
     sources: list[str] = Field(min_length=1)
     inventory_enabled: bool = False
+    inventory_opt_in: Literal["app_assignments"] | None = None
+    response: Literal["collection", "item"] = "collection"
     note: str
 
     @model_validator(mode="after")

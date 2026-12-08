@@ -10,6 +10,12 @@ from pathlib import Path
 
 from pydantic import JsonValue
 
+from gsa_state.inventory import (
+    APP_ACCESS_SCOPE,
+    app_access_requested,
+    directory_id,
+    linked_service_principal,
+)
 from gsa_state.models import Coverage, Observation, ObservedResource
 from gsa_state.safety import SafetyError, reject_secrets
 from gsa_state.storage import write_new_private
@@ -128,14 +134,31 @@ def _ordered(observed: Observation, kind: str) -> list[ObservedResource]:
 
 def expected_scopes(observed: Observation) -> set[str]:
     scopes = {"forwardingProfiles", "forwardingPolicies"}
+    app_access = app_access_requested(observed)
+    if app_access:
+        scopes.add(APP_ACCESS_SCOPE)
     for item in observed.resources:
         scopes.add(item.scope)
         if item.kind == "forwardingProfile":
             scopes.update(
                 f"{item.scope}/{item.id}/{field}" for field in ("policies", "associations")
             )
+            if app_access:
+                scopes.add(f"{item.scope}/{item.id}/servicePrincipal")
+                identifier = linked_service_principal(item)
+                if identifier is not None:
+                    scopes.update(
+                        {
+                            f"servicePrincipals/{identifier}",
+                            f"servicePrincipals/{identifier}/appRoleAssignedTo",
+                        }
+                    )
         elif item.kind == "forwardingPolicy":
             scopes.add(f"forwardingPolicies/{item.id}/policyRules")
+        elif item.kind == "servicePrincipal":
+            identifier = directory_id(item.id)
+            if identifier is not None:
+                scopes.add(f"servicePrincipals/{identifier}/appRoleAssignedTo")
     return scopes
 
 
@@ -184,7 +207,10 @@ def resource_review(
     """Share typed relationship review between Markdown and HTML renderers."""
     review = f"Resource scope coverage: {text(_coverage(records.get(item.scope)))}.\n\n"
     if item.kind == "forwardingProfile":
-        for field in ("associations", "policies"):
+        fields = ("associations", "policies") + (
+            ("servicePrincipal",) if APP_ACCESS_SCOPE in records else ()
+        )
+        for field in fields:
             scope = f"{item.scope}/{item.id}/{field}"
             review += f"{field} coverage: {text(_coverage(records.get(scope)))}.\n\n"
         links = item.spec.get("policies")
@@ -243,6 +269,17 @@ def resource_review(
                 else "UNMATCHED/AMBIGUOUS rule scope; no unique typed policy"
             )
             + ".\n\n"
+        )
+    elif item.kind == "servicePrincipal":
+        identifier = directory_id(item.id)
+        if identifier is not None:
+            scope = f"servicePrincipals/{identifier}/appRoleAssignedTo"
+            review += f"App access list coverage: {text(_coverage(records.get(scope)))}.\n\n"
+        review += "Enterprise-app access is independent of GSA forwarding targeting.\n\n"
+    elif item.kind == "appRoleAssignment":
+        review += (
+            "App entitlement only: not proof of GSA user, group, device or platform targeting. "
+            "Group membership was not expanded.\n\n"
         )
     return review
 

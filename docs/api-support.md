@@ -27,7 +27,7 @@ the flag alone is not organizational approval.
 
 ## Implemented inventory
 
-Only three catalog operations have `inventory_enabled: true`:
+Three catalog operations are enabled by default:
 
 | Method and beta path | Application / delegated minimum |
 |---|---|
@@ -46,6 +46,34 @@ with `Prefer: include-unknown-enum-members`. Microsoft, Internet, and Entra
 service profiles are not adopted. Private profiles remain manual because the
 importer does not guess whether an ID is a default or custom profile.
 
+Two additional adapters require the explicit `--include-app-assignments` opt-in
+and separately approved **application `Application.Read.All`**:
+
+| Method and v1.0 path | Scope |
+|---|---|
+| `GET /servicePrincipals/{servicePrincipalId}` | Only profile-linked object IDs; select `id,appId,displayName,appRoleAssignmentRequired` |
+| `GET /servicePrincipals/{servicePrincipalId}/appRoleAssignedTo` | Every page for those same IDs; no principal/group-member expansion |
+
+The opt-in profile query expands
+`policies($expand=policy),servicePrincipal($select=id,appId)`. Missing/invalid
+references remain unknown; only canonical UUID object IDs are followed, never
+app client IDs or names. Shared app references are read once. The item adapter
+does not treat an object as a collection or accept item pagination.
+The catalog's `inventory_opt_in: app_assignments` gates both adapters even when
+calling the Graph/fixture reader directly. Without opt-in, their coverage reason
+is `opt_in_not_requested`, not an empty list. Tenant-wide application and
+service-principal list adapters remain disabled.
+
+The [app assignment endpoint](https://learn.microsoft.com/en-us/graph/api/serviceprincipal-list-approleassignedto?view=graph-rest-1.0)
+returns users, groups and client service principals with access to that resource
+app; recent changes can have replication delays. The
+[item endpoint](https://learn.microsoft.com/en-us/graph/api/serviceprincipal-get?view=graph-rest-1.0)
+returns the app's assignment requirement. This is **enterprise-app entitlement,
+not effective GSA forwarding targeting**. No group membership, devices,
+platform conditions or independent forwarding assignment contract is inferred.
+The broad permission is not reduced by the collector's code-level scoping.
+See the [optional collection guide](getting-started.md#optional-record-profile-linked-enterprise-app-access).
+
 ## Important capability boundaries
 
 | Capability | Current handling |
@@ -54,6 +82,7 @@ importer does not guess whether an ID is a default or custom profile.
 | Onboarding | Operation exists, but permission tables list NS/NS. Never attempted. |
 | Custom Private Access profiles | Preserve exposed fields; complete creation/platform/assignment/attachment contract remains unverified. |
 | Quick Access / per-app Private Access | Cataloged identity operations and beta segment creation; adapters deferred. `quickaccessapp` and `nonwebapp` differ. |
+| Profile-linked enterprise-app access | Optional item/app-role reads only; not tenant-wide app inventory or effective GSA targeting. |
 | Connector and connector-group reads | App-only unsupported; delegated minimum is directory-write. Never grant that to a reader. |
 | Private DNS | Quick Access restrictions and suffix semantics require a dedicated verified adapter; no portal workaround. |
 | V1 web filtering | Separate object model. New V1 creation is restricted once any V2 policy exists. |

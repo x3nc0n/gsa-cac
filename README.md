@@ -7,7 +7,9 @@ configured GitHub Actions workflow supports read-only test-tenant inventory.
 
 Implemented: forwarding profiles (including expanded policy links), acquisition
 policies and rules, encrypted observed snapshots, explicit coverage gaps,
-logical-key bindings, offline validation and manual-only drift reports.
+logical-key bindings, offline validation and manual-only drift reports. An
+additional default-off collector records enterprise-app access entries only
+for service principals linked from forwarding profiles.
 This is **not a complete tenant inventory**. Unsupported and not-yet-implemented
 features always appear as coverage gaps.
 
@@ -104,7 +106,9 @@ Forward means send matching traffic through Global Secure Access; bypass means
 leave matching traffic unforwarded by that rule, **not block**. Profile/connection
 switches do not prove effective traffic. Group/user targeting is explicitly
 not captured: empty associations, null assignment settings and app IDs are not
-proof that nobody or everyone receives a profile. Policies may apply through
+proof that nobody or everyone receives a profile. The optional app-access
+collector lists returned app recipients separately; app entitlements are not
+proof of GSA traffic targeting. Policies may apply through
 connected profiles, not direct group assignments on the policy.
 
 Names never resolve relationships. Scope/ID display order does not establish
@@ -150,9 +154,42 @@ provision an identity or configure its protections for you.
 
 It requires `AZURE_TENANT_ID`, `AZURE_CLIENT_ID`, and GitHub's job-provided OIDC
 request variables. The Entra application needs only `NetworkAccess.Read.All` for
-the enabled adapters. Supply `GSA_STATE_KEY` only when retaining a snapshot.
+the default adapters. Supply `GSA_STATE_KEY` only when retaining a snapshot.
 Only the commercial Graph endpoint is implemented; sovereign clouds are not
 silently redirected to it.
+
+### Optional profile-linked app access
+
+The default inventory does not read the directory. After separate administrator
+approval and consent for **application `Application.Read.All` on the inventory
+identity**, opt in to profile-linked enterprise-app access:
+
+```sh
+# Credential-free synthetic example; like other inventory, exits 2 for coverage gaps.
+uv run gsa-state inventory --fixture tests/fixtures/app-access.json \
+  --tenant example --include-app-assignments --output .gsa-state/app-access.enc
+```
+
+In the protected **Read-only tenant inventory** workflow, select the default-off
+`include_app_assignments` input. The equivalent trusted-job CLI adds
+`--include-app-assignments` to `inventory --live --allow-preview-read`.
+The flag does not request consent or grant permissions. Never grant this
+permission to the report website's sign-in app.
+
+Only returned profile-linked **service-principal object IDs** are read; there is
+no tenant-wide app/user/group listing, app-client-ID search or group membership
+expansion. `Application.Read.All` itself is tenant-wide: this collection limit is
+implemented in code, not an Entra authorization boundary. Each selected app's
+assignment requirement and every paged access entry are retained encrypted.
+Absent, empty, refused and partial reads remain distinct.
+
+Existing `report`, `site` and `scripts/build-report-site.sh` commands automatically
+include this evidence from the encrypted snapshot, with no build flag, lookup
+file, network call or upload. Named app recipients appear separately under
+**Enterprise-app access (not traffic targeting)**. App assignments do not
+establish effective GSA user/group/device/platform targeting; group membership
+and independent forwarding conditions remain unknown. See the
+[optional collection setup and limits](docs/getting-started.md#optional-record-profile-linked-enterprise-app-access).
 
 All enabled GSA endpoints are `/beta`: Microsoft does not support beta APIs in
 production applications. Obtain a specific read-only preview exception before

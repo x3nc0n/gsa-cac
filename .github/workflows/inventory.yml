@@ -7,6 +7,11 @@ on:
         description: Non-sensitive tenant alias matching your local configuration
         required: true
         type: string
+      include_app_assignments:
+        description: Read profile-linked enterprise-app access (requires approved Application.Read.All)
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -37,10 +42,15 @@ jobs:
           AZURE_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
           GSA_STATE_KEY: ${{ secrets.GSA_STATE_KEY }}
           TENANT_ALIAS: ${{ inputs.tenant_alias }}
+          INCLUDE_APP_ASSIGNMENTS: ${{ inputs.include_app_assignments }}
         run: |
+          extra_args=()
+          if [ "$INCLUDE_APP_ASSIGNMENTS" = "true" ]; then
+            extra_args+=(--include-app-assignments)
+          fi
           set +e
           uv run gsa-state inventory --live --allow-preview-read \
-            --tenant "$TENANT_ALIAS" --output .gsa-state/observed.enc
+            --tenant "$TENANT_ALIAS" --output .gsa-state/observed.enc "${extra_args[@]}"
           result=$?
           set -e
           if [ "$result" -eq 2 ]; then

@@ -1,0 +1,117 @@
+{
+  "/beta/networkAccess/forwardingProfiles": [
+    {
+      "value": [
+        {
+          "id": "profile-internet",
+          "name": "Synthetic work internet",
+          "state": "enabled",
+          "trafficForwardingType": "internet",
+          "associations": [],
+          "assignmentRules": null,
+          "policies": [{"id": "link", "state": "enabled", "policy": {"id": "policy"}}],
+          "servicePrincipal": {
+            "id": "00000000-0000-4000-8000-000000000101",
+            "appId": "00000000-0000-4000-8000-000000000201"
+          }
+        },
+        {
+          "id": "profile-private",
+          "name": "Synthetic private applications",
+          "state": "disabled",
+          "trafficForwardingType": "private",
+          "associations": [],
+          "policies": [],
+          "servicePrincipal": {"id": "00000000-0000-4000-8000-000000000101"}
+        },
+        {
+          "id": "profile-empty",
+          "name": "Synthetic empty app list",
+          "associations": [],
+          "policies": [],
+          "servicePrincipal": {"id": "00000000-0000-4000-8000-000000000102"}
+        },
+        {
+          "id": "profile-no-link",
+          "name": "Synthetic profile without an app reference",
+          "associations": [],
+          "policies": [],
+          "servicePrincipal": null
+        }
+      ]
+    }
+  ],
+  "/beta/networkAccess/forwardingPolicies": [
+    {"value": [{"id": "policy", "name": "Synthetic traffic policy"}]}
+  ],
+  "/beta/networkAccess/forwardingPolicies/policy/policyRules": [
+    {
+      "value": [
+        {
+          "id": "rule",
+          "action": "forward",
+          "ruleType": "fqdn",
+          "destinations": [{"value": "*.example.test"}],
+          "protocol": "tcp",
+          "ports": [443]
+        }
+      ]
+    }
+  ],
+  "/v1.0/servicePrincipals/00000000-0000-4000-8000-000000000101": [
+    {
+      "id": "00000000-0000-4000-8000-000000000101",
+      "appId": "00000000-0000-4000-8000-000000000201",
+      "displayName": "Synthetic profile-linked app",
+      "appRoleAssignmentRequired": true,
+      "futureAccessSetting": {"retained": [null, [], {}]}
+    }
+  ],
+  "/v1.0/servicePrincipals/00000000-0000-4000-8000-000000000101/appRoleAssignedTo": [
+    {
+      "value": [
+        {
+          "id": "assignment-group",
+          "principalId": "00000000-0000-4000-8000-000000000301",
+          "principalDisplayName": "Synthetic project group",
+          "principalType": "Group",
+          "resourceId": "00000000-0000-4000-8000-000000000101",
+          "appRoleId": "00000000-0000-0000-0000-000000000000",
+          "createdDateTime": "2026-01-01T00:00:00Z",
+          "futureAssignmentSetting": {"retained": true}
+        },
+        {
+          "id": "assignment-user",
+          "principalId": "00000000-0000-4000-8000-000000000302",
+          "principalDisplayName": "Synthetic test user",
+          "principalType": "User",
+          "resourceId": "00000000-0000-4000-8000-000000000101",
+          "appRoleId": "00000000-0000-0000-0000-000000000000"
+        }
+      ]
+    },
+    {
+      "value": [
+        {
+          "id": "assignment-application",
+          "principalId": "00000000-0000-4000-8000-000000000303",
+          "principalDisplayName": "Synthetic client application",
+          "principalType": "ServicePrincipal",
+          "resourceId": "00000000-0000-4000-8000-000000000101",
+          "appRoleId": "00000000-0000-0000-0000-000000000000"
+        }
+      ]
+    }
+  ],
+  "/v1.0/servicePrincipals/00000000-0000-4000-8000-000000000102": [
+    {
+      "id": "00000000-0000-4000-8000-000000000102",
+      "appId": "00000000-0000-4000-8000-000000000202",
+      "displayName": "Synthetic optional-assignment app",
+      "appRoleAssignmentRequired": false
+    }
+  ],
+  "/v1.0/servicePrincipals/00000000-0000-4000-8000-000000000102/appRoleAssignedTo": [
+    {"value": []}
+  ]
+}

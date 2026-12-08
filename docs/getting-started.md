@@ -183,3 +183,84 @@ the recorded alias rather than cryptographically verifying tenant identity and
 do not establish snapshot freshness. Exit 2 remains expected while coverage is
 incomplete; see [API support](api-support.md) for what is and is not inventoried.
 Never put credentials in configuration, even in encrypted files.
+
+## Optional: record profile-linked enterprise-app access
+
+The default `NetworkAccess.Read.All` inventory intentionally does not collect
+directory app entitlements. Empty profile associations, a null saved assignment
+setting, or a linked app ID cannot establish who receives GSA traffic. This
+optional collector adds **app-access evidence**, not a verified modern GSA
+user/device/platform targeting contract.
+
+1. Separately approve the extra permission and personal-data collection scope.
+   Have an authorized administrator grant Graph **application
+   `Application.Read.All`** to the existing inventory identity. Keep
+   `NetworkAccess.Read.All`; no write permission, new credentials, federation
+   change, directory-write grant, or report-site identity permission is needed.
+   This is a tenant-wide application-read permission even though this collector
+   only follows specific profile-linked apps; the code's scope is not an Entra
+   permission boundary.
+2. On the repository's default branch, dispatch **Read-only tenant inventory**
+   with `include_app_assignments` selected. It is a boolean input, **false by
+   default**. The protected environment, default-branch gate, OIDC trust and
+   encrypted-only artifact remain unchanged. Review those protections before
+   each run. The equivalent CLI inside an already trusted job is:
+
+   ```sh
+   uv run gsa-state inventory --live --allow-preview-read \
+     --include-app-assignments --tenant test --output .gsa-state/observed.enc
+   ```
+
+3. Build the Markdown and HTML from the downloaded encrypted observation with
+   the existing commands. There is no new build option or directory lookup:
+
+   ```sh
+   bash scripts/build-report-site.sh .gsa-state/observed.enc \
+     .gsa-state/reports .gsa-state/site "$REPORT_TENANT_ID" --allow-plaintext
+   ```
+
+The profile list additionally expands `servicePrincipal($select=id,appId)`.
+Only valid linked **object IDs** are deduplicated and followed. The collector
+does not search by app client ID or name, enumerate `/servicePrincipals`,
+`/applications`, `/users`, `/groups` or `/devices`, or expand group membership.
+For each linked app it reads:
+
+- `GET /v1.0/servicePrincipals/{id}?$select=id,appId,displayName,appRoleAssignmentRequired`
+- `GET /v1.0/servicePrincipals/{id}/appRoleAssignedTo`, following every same-origin,
+  same-path page. It does not expand the returned principals or request credentials.
+
+The separate **Enterprise-app access (not traffic targeting)** report section
+lists returned recipient names/types and the app's assignment requirement.
+`appRoleAssignmentRequired=false` means listed assignments are not an exhaustive
+audience, **not** that everyone receives traffic or is guaranteed app access.
+Requiring an app assignment also does not establish traffic targeting or
+successful access: independent access/forwarding conditions remain. Policies
+are still linked through profiles, not directly group-assigned. Group entries
+are not expanded to their members; device/platform conditions, nested or dynamic
+membership and effective enforcement are not resolved. Recent app-role changes
+can have replication delays.
+
+Review the individual evidence scopes, not just the overall incomplete exit:
+`profileLinkedAppAccess` describes profile-link discovery only;
+`forwardingProfiles/{id}/servicePrincipal` records each returned reference;
+`servicePrincipals/{id}` and
+`servicePrincipals/{id}/appRoleAssignedTo` record the independent item/list reads.
+An explicit null reference differs from an absent/invalid reference. A fully
+read empty app-access list differs from no record, a denied request, failed
+request, missing required evidence, or pagination failure. Successful pages and
+their entries survive a later failure. App item failure does not silently discard
+independently readable app assignments. IDs, role IDs, all sanitized returned
+fields, unknown extensions, unavailable fields and read outcomes remain in the
+encrypted snapshot and closed technical details.
+
+This evidence includes sensitive user/group names and identifiers. Apply
+appropriate authorization, retention and disposal to snapshots and plaintext
+reports; do not put them in Git or public artifacts. Report builds remain
+offline and keep the same explicit plaintext, restrictive-permission, no-overwrite
+and authenticated-site requirements. Neither the workflow nor the build publishes
+reports automatically.
+
+For a credential-free synthetic exercise, use
+`tests/fixtures/app-access.json` with `--fixture` and
+`--include-app-assignments`. No Microsoft/GitHub authentication or live data is
+used by that fixture.

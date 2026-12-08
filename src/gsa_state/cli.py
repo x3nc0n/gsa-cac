@@ -99,7 +99,10 @@ def _run(args: argparse.Namespace) -> int:
         origin: Literal["fixture", "graph"]
         with ExitStack() as stack:
             if args.fixture is not None:
-                source: FixtureSource | GraphSource = FixtureSource(read_document(args.fixture))
+                source: FixtureSource | GraphSource = FixtureSource(
+                    read_document(args.fixture),
+                    include_app_assignments=args.include_app_assignments,
+                )
                 origin = "fixture"
             else:
                 if not args.allow_preview_read:
@@ -107,9 +110,20 @@ def _run(args: argparse.Namespace) -> int:
                 client = stack.enter_context(httpx.Client(timeout=30, trust_env=False))
                 # Token is acquired once per invocation and is never persisted.
                 token = github_application_token(client)
-                source = GraphSource(client, lambda: token, allow_preview=True)
+                source = GraphSource(
+                    client,
+                    lambda: token,
+                    allow_preview=True,
+                    include_app_assignments=args.include_app_assignments,
+                )
                 origin = "graph"
-            observed = inventory(source, catalog, args.tenant, origin)
+            observed = inventory(
+                source,
+                catalog,
+                args.tenant,
+                origin,
+                include_app_assignments=args.include_app_assignments,
+            )
         if args.output is not None:
             write_encrypted(args.output, observed.model_dump(mode="json"))
         result = summary(observed)
@@ -209,6 +223,11 @@ def main(argv: list[str] | None = None) -> int:
     source.add_argument("--live", action="store_true")
     importer.add_argument("--tenant", required=True, help="non-sensitive tenant alias")
     importer.add_argument("--allow-preview-read", action="store_true")
+    importer.add_argument(
+        "--include-app-assignments",
+        action="store_true",
+        help="read profile-linked enterprise-app access; requires approved Application.Read.All",
+    )
     importer.add_argument("--output", type=Path, help="encrypted .enc snapshot, never stdout")
     baseline = commands.add_parser("baseline", help="write an encrypted, unadopted candidate")
     baseline.add_argument("--observed", type=Path, required=True)

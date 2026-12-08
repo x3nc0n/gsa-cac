@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 from typing import Literal
+from uuid import UUID
 
 from pydantic import JsonValue
 
@@ -40,6 +41,15 @@ _FIELDS: dict[ResourceKind, set[str]] = {
         "ports",
         "state",
     },
+    "servicePrincipal": {"appId", "displayName", "appRoleAssignmentRequired"},
+    "appRoleAssignment": {
+        "principalDisplayName",
+        "principalId",
+        "principalType",
+        "resourceId",
+        "resourceDisplayName",
+        "appRoleId",
+    },
 }
 _REQUIRED: dict[ResourceKind, set[str]] = {
     "forwardingProfile": {
@@ -51,6 +61,8 @@ _REQUIRED: dict[ResourceKind, set[str]] = {
     },
     "forwardingPolicy": {"name"},
     "forwardingRule": {"action"},
+    "servicePrincipal": {"appId", "displayName", "appRoleAssignmentRequired"},
+    "appRoleAssignment": {"principalId", "principalType", "resourceId", "appRoleId"},
 }
 _READ_ONLY = {
     "id",
@@ -60,6 +72,36 @@ _READ_ONLY = {
     "lastModifiedDate",
     "@odata.etag",
 }
+APP_ACCESS_SCOPE = "profileLinkedAppAccess"
+
+
+def directory_id(value: JsonValue) -> str | None:
+    if not isinstance(value, str):
+        return None
+    try:
+        identifier = str(UUID(value))
+    except ValueError:
+        return None
+    return identifier if identifier == value.lower() else None
+
+
+def linked_service_principal(profile: ObservedResource) -> str | None:
+    if profile.kind != "forwardingProfile" or profile.scope != "forwardingProfiles":
+        return None
+    if (
+        "servicePrincipal" in profile.spec
+        and "servicePrincipal" in profile.extensions
+        and profile.spec["servicePrincipal"] != profile.extensions["servicePrincipal"]
+    ):
+        return None
+    value = profile.extensions.get("servicePrincipal", profile.spec.get("servicePrincipal"))
+    return directory_id(value.get("id")) if isinstance(value, dict) else None
+
+
+def app_access_requested(observed: Observation) -> bool:
+    return any(record.scope == APP_ACCESS_SCOPE for record in observed.coverage) or any(
+        item.kind in {"servicePrincipal", "appRoleAssignment"} for item in observed.resources
+    )
 
 
 def _has_next_link(value: JsonValue) -> bool:
@@ -108,7 +150,12 @@ def normalize(raw: dict[str, JsonValue], kind: ResourceKind, scope: str) -> Obse
 
 
 def inventory(
-    source: CollectionSource, catalog: Catalog, tenant: str, origin: Literal["fixture", "graph"]
+    source: CollectionSource,
+    catalog: Catalog,
+    tenant: str,
+    origin: Literal["fixture", "graph"],
+    *,
+    include_app_assignments: bool = False,
 ) -> Observation:
     resources: list[ObservedResource] = []
     coverage: list[Coverage] = []
@@ -124,6 +171,10 @@ def inventory(
                 record.pages += 1
                 for raw in page.items:
                     resource = normalize(raw, kind, scope)
+                    if kind == "servicePrincipal" and directory_id(resource.id) != identifiers.get(
+                        "servicePrincipalId"
+                    ):
+                        raise ReadFailure(CoverageStatus.PARTIAL, "mismatched_resource_identity")
                     identity = (kind, resource.id)
                     if identity in identities:
                         raise ReadFailure(CoverageStatus.PARTIAL, "duplicate_resource_identity")
@@ -131,6 +182,20 @@ def inventory(
                     found.append(resource)
                     resources.append(resource)
                     record.objects += 1
+                    if (
+                        kind == "servicePrincipal"
+                        and not isinstance(resource.spec.get("appRoleAssignmentRequired"), bool)
+                        or kind == "appRoleAssignment"
+                        and (
+                            resource.unavailable_fields
+                            or directory_id(resource.spec.get("resourceId"))
+                            != identifiers.get("servicePrincipalId")
+                            or directory_id(resource.spec.get("principalId")) is None
+                            or directory_id(resource.spec.get("appRoleId")) is None
+                            or not isinstance(resource.spec.get("principalType"), str)
+                        )
+                    ):
+                        record.reason = "app_access_fields_incomplete"
                     if kind == "forwardingProfile":
                         for field in ("policies", "associations"):
                             value = raw.get(field)
@@ -156,14 +221,20 @@ def inventory(
                                     else "relationship_not_complete",
                                 )
                             )
-            record.status = CoverageStatus.COMPLETE if found else CoverageStatus.NOT_CONFIGURED
+            record.status = (
+                CoverageStatus.PARTIAL
+                if record.reason is not None
+                else CoverageStatus.COMPLETE
+                if found
+                else CoverageStatus.NOT_CONFIGURED
+            )
         except ReadFailure as error:
             record.status = CoverageStatus.PARTIAL if record.pages else error.status
             record.reason = error.reason
         coverage.append(record)
         return found
 
-    collect("forwarding-profiles.list", "forwardingProfile", "forwardingProfiles")
+    profiles = collect("forwarding-profiles.list", "forwardingProfile", "forwardingProfiles")
     policies = collect("forwarding-policies.list", "forwardingPolicy", "forwardingPolicies")
     for policy in policies:
         collect(
@@ -172,8 +243,60 @@ def inventory(
             f"forwardingPolicies/{policy.id}/policyRules",
             policyId=policy.id,
         )
+    if include_app_assignments:
+        linked: set[str] = set()
+        for profile in profiles:
+            identifier = linked_service_principal(profile)
+            value = profile.extensions.get("servicePrincipal")
+            empty = "servicePrincipal" in profile.extensions and value is None
+            coverage.append(
+                Coverage(
+                    scope=f"{profile.scope}/{profile.id}/servicePrincipal",
+                    status=(
+                        CoverageStatus.COMPLETE
+                        if identifier is not None
+                        else CoverageStatus.NOT_CONFIGURED
+                        if empty
+                        else CoverageStatus.UNKNOWN
+                    ),
+                    reason=None
+                    if identifier is not None or empty
+                    else "service_principal_link_missing_or_invalid",
+                )
+            )
+            if identifier is not None:
+                linked.add(identifier)
+        discovery_complete = all(
+            record.complete
+            for record in coverage
+            if record.scope == "forwardingProfiles" or record.scope.endswith("/servicePrincipal")
+        )
+        coverage.append(
+            Coverage(
+                scope=APP_ACCESS_SCOPE,
+                status=(CoverageStatus.COMPLETE if discovery_complete else CoverageStatus.PARTIAL),
+                objects=len(linked),
+                reason="profile_linked_apps_only"
+                if discovery_complete
+                else "profile_link_discovery_incomplete",
+            )
+        )
+        for identifier in sorted(linked):
+            collect(
+                "service-principals.get",
+                "servicePrincipal",
+                f"servicePrincipals/{identifier}",
+                servicePrincipalId=identifier,
+            )
+            collect(
+                "app-assignments.list",
+                "appRoleAssignment",
+                f"servicePrincipals/{identifier}/appRoleAssignedTo",
+                servicePrincipalId=identifier,
+            )
     for operation in catalog.operations:
-        if operation.method == "GET" and not operation.inventory_enabled:
+        opted_out = operation.inventory_opt_in == "app_assignments" and not include_app_assignments
+        if operation.method == "GET" and (not operation.inventory_enabled or opted_out):
             coverage.append(
                 Coverage(
                     scope=f"catalog/{operation.id}",
@@ -184,7 +307,9 @@ def inventory(
                         else CoverageStatus.UNSUPPORTED_AUTH
                     ),
                     reason=(
-                        "adapter_not_implemented"
+                        "opt_in_not_requested"
+                        if opted_out
+                        else "adapter_not_implemented"
                         if operation.application_permission
                         else "application_support_not_established"
                     ),

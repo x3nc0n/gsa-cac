@@ -64,8 +64,17 @@ do not establish nobody/everybody targeting. Application entitlements are not
 proof of effective forwarding assignment; platform and other assignment conditions
 are independent. A policy's potential audience comes through connected profiles,
 not direct group assignment on the policy. Importer ownership labels are not
-proof that a person authored a rule. No new permissions or directory-read inputs
-are added by this presentation change.
+proof that a person authored a rule.
+
+If the encrypted observation was collected with the separate
+[`--include-app-assignments` opt-in](getting-started.md#optional-record-profile-linked-enterprise-app-access),
+both builds automatically add **Enterprise-app access (not traffic targeting)**.
+It shows each linked app's assignment requirement and returned user/group/client
+app names, with empty/missing/refused/partial read distinctions and complete
+technical evidence. Listed app recipients do not resolve GSA targeting, group
+membership or device/platform conditions. The build remains entirely offline;
+only the separately consented inventory identity uses `Application.Read.All`.
+Never grant it to this website's sign-in identity.
 
 Folding is a readability feature, **not** an access boundary: all technical data
 is present in the authenticated HTML/Markdown, and authorized viewers can expand

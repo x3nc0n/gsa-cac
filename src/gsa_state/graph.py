@@ -35,9 +35,16 @@ class CollectionSource(Protocol):
     def pages(self, operation: Operation, **identifiers: str) -> Iterator[Page]: ...
 
 
-def collection_path(operation: Operation, identifiers: dict[str, str]) -> str:
+def collection_path(
+    operation: Operation,
+    identifiers: dict[str, str],
+    *,
+    include_app_assignments: bool = False,
+) -> str:
     if not operation.inventory_enabled or operation.method != "GET" or not operation.path:
         raise ReadFailure(CoverageStatus.NOT_EXPOSED, "operation_not_enabled")
+    if operation.inventory_opt_in == "app_assignments" and not include_app_assignments:
+        raise ReadFailure(CoverageStatus.UNKNOWN, "app_assignment_opt_in_required")
     if any(not IDENTIFIER.fullmatch(value) for value in identifiers.values()):
         raise ReadFailure(CoverageStatus.FAILED, "invalid_identifier")
     try:
@@ -63,8 +70,16 @@ def parse_page(payload: JsonValue) -> tuple[Page, str | None]:
     return Page(items), next_link
 
 
+def parse_response(payload: JsonValue, operation: Operation) -> tuple[Page, str | None]:
+    if operation.response == "collection":
+        return parse_page(payload)
+    if not isinstance(payload, dict) or "value" in payload or "@odata.nextLink" in payload:
+        raise ReadFailure(CoverageStatus.FAILED, "invalid_item_response")
+    return Page([payload]), None
+
+
 class GraphSource:
-    """Only allowlisted collection GETs, including same-origin, same-path pagination."""
+    """Only allowlisted GETs, including same-origin, same-path collection pagination."""
 
     def __init__(
         self,
@@ -72,6 +87,7 @@ class GraphSource:
         token: Callable[[], str],
         *,
         allow_preview: bool = False,
+        include_app_assignments: bool = False,
         sleep: Callable[[float], None] = time.sleep,
         max_attempts: int = 4,
         max_pages: int = 10_000,
@@ -79,17 +95,24 @@ class GraphSource:
         self.client = client
         self.token = token
         self.allow_preview = allow_preview
+        self.include_app_assignments = include_app_assignments
         self.sleep = sleep
         self.max_attempts = max_attempts
         self.max_pages = max_pages
 
     def pages(self, operation: Operation, **identifiers: str) -> Iterator[Page]:
-        path = collection_path(operation, identifiers)
+        path = collection_path(
+            operation, identifiers, include_app_assignments=self.include_app_assignments
+        )
         if operation.version == "beta" and not self.allow_preview:
             raise ReadFailure(CoverageStatus.FAILED, "preview_read_acknowledgement_required")
         initial_url = GRAPH_ORIGIN + path
         if operation.id == "forwarding-profiles.list":
             initial_url += "?$expand=policies($expand=policy)"
+            if self.include_app_assignments:
+                initial_url += ",servicePrincipal($select=id,appId)"
+        elif operation.id == "service-principals.get":
+            initial_url += "?$select=id,appId,displayName,appRoleAssignmentRequired"
         url: str | None = initial_url
         seen: set[str] = set()
         while url is not None:
@@ -105,7 +128,7 @@ class GraphSource:
                 raise ReadFailure(CoverageStatus.PARTIAL, "unsafe_or_repeated_next_link")
             seen.add(url)
             payload = self._get(url)
-            page, url = parse_page(payload)
+            page, url = parse_response(payload, operation)
             yield page
 
     def _get(self, url: str) -> JsonValue:
@@ -170,25 +193,30 @@ class GraphSource:
 
 
 class FixtureSource:
-    def __init__(self, fixture: JsonValue) -> None:
+    def __init__(self, fixture: JsonValue, *, include_app_assignments: bool = False) -> None:
         if not isinstance(fixture, dict):
             raise ValueError("fixture must be a mapping")
         self.fixture = fixture
+        self.include_app_assignments = include_app_assignments
 
     def pages(self, operation: Operation, **identifiers: str) -> Iterator[Page]:
-        path = collection_path(operation, identifiers)
+        path = collection_path(
+            operation, identifiers, include_app_assignments=self.include_app_assignments
+        )
         entries = self.fixture.get(path)
         if not isinstance(entries, list):
             raise ReadFailure(CoverageStatus.UNKNOWN, "fixture_scope_missing")
         if not entries:
             raise ReadFailure(CoverageStatus.FAILED, "fixture_requires_at_least_one_page")
+        if operation.response == "item" and len(entries) != 1:
+            raise ReadFailure(CoverageStatus.FAILED, "fixture_requires_one_item")
         for entry in entries:
             if isinstance(entry, dict) and "fixtureError" in entry:
                 status = entry["fixtureError"]
                 if not isinstance(status, str):
                     raise ValueError("invalid fixture error")
                 raise ReadFailure(CoverageStatus(status), "synthetic_read_failure")
-            page, next_link = parse_page(entry)
+            page, next_link = parse_response(entry, operation)
             if next_link is not None:
                 raise ValueError("fixture pages are explicit; nextLink is not accepted")
             yield page

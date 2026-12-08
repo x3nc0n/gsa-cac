@@ -1,4 +1,4 @@
-revision: "2026-12-07.1"
+revision: "2026-12-07.2"
 production_writes: false
 operations:
   - id: forwarding-profiles.list
@@ -125,6 +125,19 @@ operations:
     sources:
       - https://learn.microsoft.com/en-us/graph/api/serviceprincipal-list?view=graph-rest-1.0
     note: Adapter deferred; correlate application client ID separately from object IDs.
+  - id: service-principals.get
+    method: GET
+    path: /servicePrincipals/{servicePrincipalId}
+    version: v1.0
+    status: stable
+    application_permission: Application.Read.All
+    delegated_permission: Application.Read.All
+    inventory_enabled: true
+    inventory_opt_in: app_assignments
+    response: item
+    sources:
+      - https://learn.microsoft.com/en-us/graph/api/serviceprincipal-get?view=graph-rest-1.0
+    note: Explicit opt-in; only profile-linked object IDs. Select app access settings, never credentials. App access is not forwarding targeting.
   - id: applications.instantiate
     method: POST
     path: /applicationTemplates/{templateId}/instantiate
@@ -192,9 +205,11 @@ operations:
     status: stable
     application_permission: Application.Read.All
     delegated_permission: Application.Read.All
+    inventory_enabled: true
+    inventory_opt_in: app_assignments
     sources:
       - https://learn.microsoft.com/en-us/graph/api/serviceprincipal-list-approleassignedto?view=graph-rest-1.0
-    note: App entitlement is independent of forwarding assignment.
+    note: Explicit opt-in; fully paginate only profile-linked service principals. App entitlement is independent of forwarding assignment; group membership is not expanded.
   - id: app-assignments.create
     method: POST
     path: /servicePrincipals/{servicePrincipalId}/appRoleAssignedTo
